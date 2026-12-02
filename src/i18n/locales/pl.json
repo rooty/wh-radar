@@ -71,5 +71,33 @@
     "radar": "Radar opadów",
     "alerts": "Alerty Telegram",
     "comingSoon": "Wkrótce"
+  },
+  "alerts": {
+    "title": "Alerty w Telegramie",
+    "subtitle": "Powiadomienia o deszczu, mrozie, silnym wietrze, burzach i poranny raport",
+    "connectBtn": "Połącz Telegram",
+    "openBot": "Otwórz bota w Telegramie",
+    "checkStatus": "Sprawdź połączenie",
+    "disconnect": "Rozłącz",
+    "sendTest": "Wyślij test",
+    "testSent": "Wiadomość testowa wysłana na Telegram",
+    "testError": "Nie udało się wysłać testu (sprawdź token lub blokadę bota)",
+    "connectedAs": "Połączono: {{name}}",
+    "connectedAnon": "Telegram połączony",
+    "notConnected": "Telegram nie jest jeszcze połączony",
+    "blockedHint": "Bot wygląda na zablokowanego w Telegramie. Odblokuj go i wyślij /start.",
+    "linkHint": "Kliknij „Otwórz bota”, naciśnij Start w Telegramie, a potem sprawdź status.",
+    "createTitle": "Nowa reguła dla „{{city}}”",
+    "typeLabel": "Zdarzenie",
+    "thresholdLabel": "Próg",
+    "leadHoursLabel": "Wyprzedzenie (godz.)",
+    "sendAtLabel": "Godzina wysyłki",
+    "quietLabel": "Cisza nocna (opcjonalnie)",
+    "addRule": "Dodaj regułę",
+    "rulesTitle": "Twoje reguły alertów",
+    "emptyRules": "Brak reguł alertów. Dodaj pierwszą powyżej.",
+    "deleteRule": "Usuń regułę",
+    "quietBadge": "Cisza {{from}}–{{to}}",
+    "leadBadge": "{{hours}} godz. przed"
   }
 }

@@ -71,5 +71,33 @@
     "radar": "Precipitation Radar",
     "alerts": "Telegram Alerts",
     "comingSoon": "Coming soon"
+  },
+  "alerts": {
+    "title": "Telegram Alerts",
+    "subtitle": "Get notified about rain, frost, strong wind, storms, and daily briefings",
+    "connectBtn": "Connect Telegram",
+    "openBot": "Open bot in Telegram",
+    "checkStatus": "Check connection",
+    "disconnect": "Disconnect",
+    "sendTest": "Send test message",
+    "testSent": "Test message sent to Telegram",
+    "testError": "Failed to send test message (check bot token or if bot is blocked)",
+    "connectedAs": "Connected: {{name}}",
+    "connectedAnon": "Telegram connected",
+    "notConnected": "Telegram is not connected yet",
+    "blockedHint": "The bot seems blocked in Telegram. Unblock it and send /start.",
+    "linkHint": "Tap “Open bot”, press Start in Telegram, then check status.",
+    "createTitle": "New alert rule for “{{city}}”",
+    "typeLabel": "Condition",
+    "thresholdLabel": "Threshold",
+    "leadHoursLabel": "Lead time (hours)",
+    "sendAtLabel": "Send at",
+    "quietLabel": "Quiet hours (optional)",
+    "addRule": "Add rule",
+    "rulesTitle": "Your alert rules",
+    "emptyRules": "No alert rules yet. Create one above.",
+    "deleteRule": "Delete rule",
+    "quietBadge": "Quiet {{from}}–{{to}}",
+    "leadBadge": "{{hours}}h ahead"
   }
 }

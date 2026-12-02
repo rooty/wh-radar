@@ -1,6 +1,8 @@
 import { AlertTriangle, Bell, CloudRain, Loader2, RefreshCw } from "lucide-react";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
+import { normalizeLang } from "../shared/i18n";
+import { AlertsPanel } from "./components/AlertsPanel";
 import { CurrentWeatherCard } from "./components/CurrentWeatherCard";
 import { DailyForecast } from "./components/DailyForecast";
 import { HourlyForecast } from "./components/HourlyForecast";
@@ -11,7 +13,7 @@ import { useForecastQuery } from "./hooks/useWeatherQueries";
 type ActiveTab = "forecast" | "radar" | "alerts";
 
 export default function App() {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const [tab, setTab] = useState<ActiveTab>("forecast");
 
   const {
@@ -25,7 +27,17 @@ export default function App() {
   } = usePreferences();
 
   const { activeLocation, savedLocations, units, theme, timeFormat } = prefs;
+  const lang = normalizeLang(i18n.resolvedLanguage);
   const forecastQuery = useForecastQuery(activeLocation.lat, activeLocation.lon);
+
+  // Синхронизируем язык и единицы измерения с сервером для корректных Telegram-уведомлений
+  useEffect(() => {
+    void fetch("/api/me", {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ lang, units }),
+    }).catch(() => {});
+  }, [lang, units]);
 
   return (
     <div className="min-h-screen bg-[var(--bg)] text-[var(--ink)]">
@@ -123,13 +135,7 @@ export default function App() {
           </div>
         )}
 
-        {tab === "alerts" && (
-          <div className="flex flex-col items-center justify-center gap-2 rounded-3xl border border-[var(--border)] bg-[var(--surface)] p-12 text-center">
-            <Bell className="h-8 w-8 text-[var(--accent)]" aria-hidden="true" />
-            <h2 className="text-lg font-semibold">{t("nav.alerts")}</h2>
-            <p className="text-sm text-[var(--ink-muted)]">{t("nav.comingSoon")}</p>
-          </div>
-        )}
+        {tab === "alerts" && <AlertsPanel activeLocation={activeLocation} units={units} />}
       </main>
     </div>
   );

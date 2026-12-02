@@ -71,5 +71,33 @@
     "radar": "Радар опадів",
     "alerts": "Сповіщення в Telegram",
     "comingSoon": "Незабаром"
+  },
+  "alerts": {
+    "title": "Сповіщення в Telegram",
+    "subtitle": "Отримуйте попередження про дощ, заморозки, вітер та ранкове зведення",
+    "connectBtn": "Підключити Telegram",
+    "openBot": "Відкрити бота в Telegram",
+    "checkStatus": "Перевірити підключення",
+    "disconnect": "Відключити",
+    "sendTest": "Тестове повідомлення",
+    "testSent": "Тестове повідомлення надіслано в Telegram",
+    "testError": "Не вдалося надіслати тест (перевірте токен або блокування бота)",
+    "connectedAs": "Підключено: {{name}}",
+    "connectedAnon": "Telegram підключено",
+    "notConnected": "Telegram ще не підключено",
+    "blockedHint": "Схоже, бот заблокований у Telegram. Розблокуйте його та натисніть /start.",
+    "linkHint": "Натисніть «Відкрити бота», потім Start у Telegram — і перевірте статус.",
+    "createTitle": "Нове правило для «{{city}}»",
+    "typeLabel": "Подія",
+    "thresholdLabel": "Поріг",
+    "leadHoursLabel": "За скільки годин",
+    "sendAtLabel": "Час надсилання",
+    "quietLabel": "Тихі години (необов'язково)",
+    "addRule": "Додати правило",
+    "rulesTitle": "Активні правила",
+    "emptyRules": "Правил поки немає. Додайте перше вище.",
+    "deleteRule": "Видалити правило",
+    "quietBadge": "Тихо {{from}}–{{to}}",
+    "leadBadge": "за {{hours}} год"
   }
 }

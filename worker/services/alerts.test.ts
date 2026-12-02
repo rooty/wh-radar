@@ -1,0 +1,280 @@
+import { describe, expect, it } from "vitest";
+import type { ForecastData } from "../../shared/weather";
+import type { Env } from "../env";
+import { createApp } from "../index";
+import { createTestD1 } from "../test/mockD1";
+import { evaluateAlertRule, isInQuietHours, runScheduledAlerts } from "./alerts";
+
+const BASE_FORECAST: ForecastData = {
+  location: { lat: 52.23, lon: 21.01, timezone: "Europe/Warsaw", utcOffsetSeconds: 3600 },
+  fetchedAt: "2026-12-02T07:00:00Z",
+  current: {
+    time: "2026-12-02T08:00",
+    temperature: 2,
+    apparentTemperature: -1,
+    humidity: 80,
+    pressure: 1010,
+    windSpeed: 4,
+    windGusts: 7,
+    windDirection: 200,
+    precipitation: 0,
+    cloudCover: 80,
+    uvIndex: 1,
+    isDay: true,
+    weatherCode: 3,
+  },
+  hourly: [
+    {
+      time: "2026-12-02T08:00",
+      temperature: 2,
+      apparentTemperature: -1,
+      precipitationProbability: 10,
+      precipitation: 0,
+      weatherCode: 3,
+      windSpeed: 4,
+      windGusts: 7,
+      humidity: 80,
+      uvIndex: 1,
+      isDay: true,
+    },
+    {
+      time: "2026-12-02T09:00",
+      temperature: -2,
+      apparentTemperature: -6,
+      precipitationProbability: 85,
+      precipitation: 2.5,
+      weatherCode: 63,
+      windSpeed: 8,
+      windGusts: 17,
+      humidity: 90,
+      uvIndex: 1,
+      isDay: true,
+    },
+    {
+      time: "2026-12-02T10:00",
+      temperature: 1,
+      apparentTemperature: -2,
+      precipitationProbability: 40,
+      precipitation: 0.4,
+      weatherCode: 95,
+      windSpeed: 9,
+      windGusts: 19,
+      humidity: 85,
+      uvIndex: 1,
+      isDay: true,
+    },
+  ],
+  daily: [
+    {
+      date: "2026-12-02",
+      weatherCode: 63,
+      tempMax: 4,
+      tempMin: -2,
+      apparentTempMax: 1,
+      apparentTempMin: -6,
+      sunrise: "2026-12-02T07:24",
+      sunset: "2026-12-02T15:26",
+      precipitationSum: 4.5,
+      precipitationProbabilityMax: 85,
+      windSpeedMax: 9,
+      windGustsMax: 19,
+      uvIndexMax: 1,
+    },
+  ],
+  airQuality: null,
+};
+
+describe("alert evaluation and cron", () => {
+  it("handles same-day and overnight quiet hours", () => {
+    expect(isInQuietHours("23:30", "22:00", "07:00")).toBe(true);
+    expect(isInQuietHours("06:59", "22:00", "07:00")).toBe(true);
+    expect(isInQuietHours("07:00", "22:00", "07:00")).toBe(false);
+    expect(isInQuietHours("14:00", "13:00", "15:00")).toBe(true);
+    expect(isInQuietHours("16:00", "13:00", "15:00")).toBe(false);
+  });
+
+  it("evaluates precip, temp_low, wind, storm, and daily_summary", () => {
+    // 08:05 local = 07:05 UTC (utcOffsetSeconds = 3600)
+    const nowMs = Date.UTC(2026, 11, 2, 7, 5, 0);
+    const baseRule = {
+      id: 1,
+      userId: "u1",
+      chatId: 100,
+      lang: "ru" as const,
+      units: "metric" as const,
+      locationId: 1,
+      locationName: "Варшава",
+      lat: 52.23,
+      lon: 21.01,
+      leadHours: 3,
+      sendAt: null,
+      quietFrom: null,
+      quietTo: null,
+    };
+
+    const precip = evaluateAlertRule({ ...baseRule, type: "precip", threshold: 60 }, BASE_FORECAST, nowMs);
+    expect(precip?.line).toContain("85%");
+
+    const frost = evaluateAlertRule({ ...baseRule, type: "temp_low", threshold: 0 }, BASE_FORECAST, nowMs);
+    expect(frost?.line).toContain("-2°C");
+
+    const wind = evaluateAlertRule({ ...baseRule, type: "wind", threshold: 15 }, BASE_FORECAST, nowMs);
+    expect(wind?.line).toContain("19");
+
+    const storm = evaluateAlertRule({ ...baseRule, type: "storm", threshold: null }, BASE_FORECAST, nowMs);
+    expect(storm?.line).toContain("10:00");
+
+    const daily = evaluateAlertRule(
+      { ...baseRule, type: "daily_summary", threshold: null, sendAt: "08:00" },
+      BASE_FORECAST,
+      nowMs,
+    );
+    expect(daily?.eventKey).toBe("daily:2026-12-02");
+
+    // Вне окна 08:00..08:15 daily_summary не срабатывает
+    const tooLate = evaluateAlertRule(
+      { ...baseRule, type: "daily_summary", threshold: null, sendAt: "08:00" },
+      BASE_FORECAST,
+      Date.UTC(2026, 11, 2, 7, 20, 0),
+    );
+    expect(tooLate).toBeNull();
+
+    // Тихие часы подавляют не-daily правила
+    const silenced = evaluateAlertRule(
+      { ...baseRule, type: "precip", threshold: 60, quietFrom: "07:00", quietTo: "09:00" },
+      BASE_FORECAST,
+      nowMs,
+    );
+    expect(silenced).toBeNull();
+  });
+
+  it("creates rules via API, sends combined cron alert once, and deduplicates repeat ticks", async () => {
+    const db = createTestD1();
+    const env: Env = {
+      DB: db,
+      ASSETS: {} as Fetcher,
+      TELEGRAM_BOT_USERNAME: "wh_radar_bot",
+      TELEGRAM_BOT_TOKEN: "bot-token",
+      SESSION_SECRET: "test-session-secret-1234",
+    };
+
+    const app = createApp();
+    const meRes = await app.request("/api/me", {}, env);
+    const cookie = meRes.headers.get("Set-Cookie")!.split(";")[0]!;
+    const meData = (await meRes.json()) as { user: { id: string } };
+
+    // Привязываем Telegram напрямую в тестовой БД
+    await db
+      .prepare("INSERT INTO telegram_links (user_id, chat_id, username, blocked) VALUES (?, ?, ?, 0)")
+      .bind(meData.user.id, 555111, "tester")
+      .run();
+
+    // Создаём 2 правила через API
+    const r1 = await app.request(
+      "/api/alerts",
+      {
+        method: "POST",
+        headers: { "Content-Type": "application/json", Cookie: cookie },
+        body: JSON.stringify({
+          location: { name: "Warsaw", lat: 52.23, lon: 21.01 },
+          type: "precip",
+          threshold: 60,
+          leadHours: 3,
+        }),
+      },
+      env,
+    );
+    expect(r1.status).toBe(201);
+
+    const r2 = await app.request(
+      "/api/alerts",
+      {
+        method: "POST",
+        headers: { "Content-Type": "application/json", Cookie: cookie },
+        body: JSON.stringify({
+          location: { name: "Warsaw", lat: 52.23, lon: 21.01 },
+          type: "storm",
+          leadHours: 3,
+        }),
+      },
+      env,
+    );
+    expect(r2.status).toBe(201);
+
+    const sentPayloads: Array<{ chat_id: number; text: string }> = [];
+    const mockFetch: typeof fetch = async (input, init) => {
+      const url = typeof input === "string" ? input : input instanceof URL ? input.toString() : input.url;
+      if (url.includes("api.open-meteo.com")) {
+        return new Response(
+          JSON.stringify({
+            latitude: 52.23,
+            longitude: 21.01,
+            utc_offset_seconds: 3600,
+            timezone: "Europe/Warsaw",
+            current: {
+              time: "2026-12-02T08:00",
+              temperature_2m: 2,
+              relative_humidity_2m: 80,
+              apparent_temperature: -1,
+              is_day: 1,
+              precipitation: 0,
+              weather_code: 3,
+              cloud_cover: 80,
+              pressure_msl: 1010,
+              wind_speed_10m: 4,
+              wind_gusts_10m: 7,
+              wind_direction_10m: 200,
+            },
+            hourly: {
+              time: BASE_FORECAST.hourly.map((h) => h.time),
+              temperature_2m: BASE_FORECAST.hourly.map((h) => h.temperature),
+              relative_humidity_2m: BASE_FORECAST.hourly.map((h) => h.humidity),
+              apparent_temperature: BASE_FORECAST.hourly.map((h) => h.apparentTemperature),
+              precipitation_probability: BASE_FORECAST.hourly.map((h) => h.precipitationProbability),
+              precipitation: BASE_FORECAST.hourly.map((h) => h.precipitation),
+              weather_code: BASE_FORECAST.hourly.map((h) => h.weatherCode),
+              wind_speed_10m: BASE_FORECAST.hourly.map((h) => h.windSpeed),
+              wind_gusts_10m: BASE_FORECAST.hourly.map((h) => h.windGusts),
+              uv_index: BASE_FORECAST.hourly.map((h) => h.uvIndex),
+              is_day: BASE_FORECAST.hourly.map((h) => (h.isDay ? 1 : 0)),
+            },
+            daily: {
+              time: BASE_FORECAST.daily.map((d) => d.date),
+              weather_code: BASE_FORECAST.daily.map((d) => d.weatherCode),
+              temperature_2m_max: BASE_FORECAST.daily.map((d) => d.tempMax),
+              temperature_2m_min: BASE_FORECAST.daily.map((d) => d.tempMin),
+              apparent_temperature_max: BASE_FORECAST.daily.map((d) => d.apparentTempMax),
+              apparent_temperature_min: BASE_FORECAST.daily.map((d) => d.apparentTempMin),
+              sunrise: BASE_FORECAST.daily.map((d) => d.sunrise),
+              sunset: BASE_FORECAST.daily.map((d) => d.sunset),
+              uv_index_max: BASE_FORECAST.daily.map((d) => d.uvIndexMax),
+              precipitation_sum: BASE_FORECAST.daily.map((d) => d.precipitationSum),
+              precipitation_probability_max: BASE_FORECAST.daily.map((d) => d.precipitationProbabilityMax),
+              wind_speed_10m_max: BASE_FORECAST.daily.map((d) => d.windSpeedMax),
+              wind_gusts_10m_max: BASE_FORECAST.daily.map((d) => d.windGustsMax),
+            },
+          }),
+          { status: 200 },
+        );
+      }
+      if (url.includes("api.telegram.org")) {
+        sentPayloads.push(JSON.parse(String(init?.body ?? "{}")) as { chat_id: number; text: string });
+        return new Response(JSON.stringify({ ok: true }), { status: 200 });
+      }
+      return new Response("not found", { status: 404 });
+    };
+
+    const tickTime = Date.UTC(2026, 11, 2, 7, 5, 0);
+    const first = await runScheduledAlerts(env, tickTime, { fetchImpl: mockFetch });
+    expect(first).toEqual({ checked: 2, sent: 1 });
+    expect(sentPayloads).toHaveLength(1);
+    expect(sentPayloads[0]?.text).toContain("Warsaw");
+    expect(sentPayloads[0]?.text).toContain("☔");
+    expect(sentPayloads[0]?.text).toContain("⛈");
+
+    // Второй тик в том же окне не должен отправлять дубль
+    const second = await runScheduledAlerts(env, tickTime + 15 * 60 * 1000, { fetchImpl: mockFetch });
+    expect(second).toEqual({ checked: 2, sent: 0 });
+    expect(sentPayloads).toHaveLength(1);
+  });
+});

@@ -71,5 +71,33 @@
     "radar": "Радар осадков",
     "alerts": "Telegram-оповещения",
     "comingSoon": "Скоро будет доступно"
+  },
+  "alerts": {
+    "title": "Оповещения в Telegram",
+    "subtitle": "Получайте предупреждения о дожде, заморозках, ветре и утреннюю сводку",
+    "connectBtn": "Подключить Telegram",
+    "openBot": "Открыть бота в Telegram",
+    "checkStatus": "Проверить подключение",
+    "disconnect": "Отключить",
+    "sendTest": "Тестовое сообщение",
+    "testSent": "Тестовое сообщение отправлено в Telegram",
+    "testError": "Не удалось отправить тест (проверьте токен или блокировку бота)",
+    "connectedAs": "Подключено: {{name}}",
+    "connectedAnon": "Telegram подключён",
+    "notConnected": "Telegram пока не подключён",
+    "blockedHint": "Похоже, бот заблокирован в Telegram. Разблокируйте его и нажмите /start.",
+    "linkHint": "Нажмите «Открыть бота», затем Start в Telegram — и обновите статус.",
+    "createTitle": "Новое правило для «{{city}}»",
+    "typeLabel": "Событие",
+    "thresholdLabel": "Порог",
+    "leadHoursLabel": "За сколько часов",
+    "sendAtLabel": "Время отправки",
+    "quietLabel": "Тихие часы (необязательно)",
+    "addRule": "Добавить правило",
+    "rulesTitle": "Активные правила",
+    "emptyRules": "Правил пока нет. Добавьте первое выше.",
+    "deleteRule": "Удалить правило",
+    "quietBadge": "Тихо {{from}}–{{to}}",
+    "leadBadge": "за {{hours}} ч"
   }
 }

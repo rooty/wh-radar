@@ -1,8 +1,10 @@
 import { Hono } from "hono";
 import type { Env } from "./env";
+import { createAlertRoutes } from "./routes/alerts";
 import { createTelegramRoutes } from "./routes/telegram";
 import { createUserRoutes } from "./routes/user";
 import { createWeatherRoutes, type WeatherRouteDeps } from "./routes/weather";
+import { runScheduledAlerts } from "./services/alerts";
 import type { TelegramDeps } from "./services/telegram";
 
 export interface AppDeps {
@@ -27,6 +29,7 @@ export function createApp(deps: AppDeps = {}) {
   app.route("/", createWeatherRoutes(deps.weather));
   app.route("/", createUserRoutes());
   app.route("/", createTelegramRoutes(deps.telegram));
+  app.route("/", createAlertRoutes(deps.telegram));
 
   app.notFound((c) => c.json({ error: "not_found" }, 404));
 
@@ -43,8 +46,11 @@ const app = createApp();
 export default {
   fetch: app.fetch,
 
-  // Этап 4: проверка правил оповещений и отправка в Telegram
-  async scheduled(controller, _env, _ctx) {
-    console.log("cron tick", controller.cron, new Date(controller.scheduledTime).toISOString());
+  async scheduled(controller, env, ctx) {
+    ctx.waitUntil(
+      runScheduledAlerts(env, controller.scheduledTime).then((stats) => {
+        console.log("cron alerts", stats);
+      }),
+    );
   },
 } satisfies ExportedHandler<Env>;
