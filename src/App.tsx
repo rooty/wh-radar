@@ -1,3 +1,4 @@
+import { useQueryClient } from "@tanstack/react-query";
 import { AlertTriangle, Bell, CloudRain, Loader2, RefreshCw } from "lucide-react";
 import { lazy, Suspense, useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -18,6 +19,7 @@ type ActiveTab = "forecast" | "radar" | "alerts";
 
 export default function App() {
   const { t, i18n } = useTranslation();
+  const queryClient = useQueryClient();
   const [tab, setTab] = useState<ActiveTab>("forecast");
 
   const {
@@ -33,6 +35,32 @@ export default function App() {
   const { activeLocation, savedLocations, units, theme, timeFormat } = prefs;
   const lang = normalizeLang(i18n.resolvedLanguage);
   const forecastQuery = useForecastQuery(activeLocation.lat, activeLocation.lon);
+
+  // Восстановление сессии по одноразовой ссылке из Telegram (/site)
+  useEffect(() => {
+    const params = new URLSearchParams(window.location.search);
+    const restoreToken = params.get("restore");
+    if (!restoreToken) return;
+
+    params.delete("restore");
+    const nextSearch = params.toString();
+    const cleanUrl = `${window.location.pathname}${nextSearch ? `?${nextSearch}` : ""}${window.location.hash}`;
+    window.history.replaceState(null, "", cleanUrl);
+
+    void fetch("/api/auth/restore", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ token: restoreToken }),
+    })
+      .then((res) => {
+        if (res.ok) {
+          void queryClient.invalidateQueries({ queryKey: ["me"] });
+          void queryClient.invalidateQueries({ queryKey: ["alerts"] });
+          setTab("alerts");
+        }
+      })
+      .catch(() => {});
+  }, [queryClient]);
 
   // Синхронизируем язык и единицы измерения с сервером для корректных Telegram-уведомлений
   useEffect(() => {

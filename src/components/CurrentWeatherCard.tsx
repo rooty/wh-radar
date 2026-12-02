@@ -2,6 +2,7 @@ import {
   Cloud,
   Droplets,
   Gauge,
+  Info,
   RefreshCw,
   Star,
   Sun,
@@ -10,6 +11,7 @@ import {
   Wind,
 } from "lucide-react";
 import { useTranslation } from "react-i18next";
+import { buildWeatherAdvice } from "../../shared/advice";
 import { normalizeLang } from "../../shared/i18n";
 import {
   aqiLevel,
@@ -73,6 +75,7 @@ export function CurrentWeatherCard({
 
   const aqi = airQuality?.europeanAqi;
   const aqiKey = aqi !== null && aqi !== undefined ? aqiLevel(aqi) : null;
+  const advice = buildWeatherAdvice(forecast, lang);
 
   return (
     <section
@@ -208,6 +211,20 @@ export function CurrentWeatherCard({
           }
         />
       </dl>
+
+      {advice.length > 0 && (
+        <ul className="mt-4 flex flex-wrap gap-2">
+          {advice.map((item) => (
+            <li
+              key={item.id}
+              className="inline-flex items-center gap-1.5 rounded-xl bg-black/15 px-3 py-1.5 text-xs text-white/90 backdrop-blur-xs"
+            >
+              <Info className="h-3.5 w-3.5 shrink-0 text-sky-200" aria-hidden="true" />
+              <span>{item.text}</span>
+            </li>
+          ))}
+        </ul>
+      )}
     </section>
   );
 }

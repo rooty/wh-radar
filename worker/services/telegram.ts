@@ -4,6 +4,7 @@ import type { Units } from "../../shared/weather";
 import type { Env } from "../env";
 import {
   consumeLinkToken,
+  createLinkToken,
   ensureTelegramUser,
   listLocations,
   markTelegramBlocked,
@@ -364,6 +365,23 @@ export async function handleTelegramUpdate(
   if (cmd === "/stop") {
     await env.DB.prepare("UPDATE alert_rules SET enabled = 0 WHERE user_id = ?").bind(user.id).run();
     await sendReply(copy.stoppedAll);
+    return;
+  }
+
+  if (cmd === "/site" || cmd === "/login") {
+    const { token: restoreToken } = await createLinkToken(env.DB, user.id);
+    const origin = (env.APP_ORIGIN || `https://${env.TELEGRAM_BOT_USERNAME || "wh-radar"}.workers.dev`).replace(
+      /\/$/,
+      "",
+    );
+    const restoreUrl = `${origin}/?restore=${restoreToken}`;
+    const msgByLang: Record<Lang, string> = {
+      ru: `🔗 Одноразовая ссылка для входа в ваш профиль на сайте (действует 10 мин):\n${restoreUrl}`,
+      en: `🔗 One-time link to restore your profile on the website (valid 10 min):\n${restoreUrl}`,
+      uk: `🔗 Одноразове посилання для входу у ваш профіль на сайті (діє 10 хв):\n${restoreUrl}`,
+      pl: `🔗 Jednorazowy link do przywrócenia profilu na stronie (ważny 10 min):\n${restoreUrl}`,
+    };
+    await sendReply(msgByLang[user.lang]);
     return;
   }
 

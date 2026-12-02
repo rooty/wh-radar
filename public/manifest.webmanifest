@@ -1,0 +1,17 @@
+{
+  "name": "wh-radar",
+  "short_name": "wh-radar",
+  "description": "Weather forecast, precipitation radar, and Telegram alerts",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#08101c",
+  "theme_color": "#0f172a",
+  "icons": [
+    {
+      "src": "/favicon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any"
+    }
+  ]
+}

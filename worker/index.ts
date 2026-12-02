@@ -5,11 +5,18 @@ import { createTelegramRoutes } from "./routes/telegram";
 import { createUserRoutes } from "./routes/user";
 import { createWeatherRoutes, type WeatherRouteDeps } from "./routes/weather";
 import { runScheduledAlerts } from "./services/alerts";
+import { createRateLimiter } from "./services/rateLimit";
 import type { TelegramDeps } from "./services/telegram";
 
 export interface AppDeps {
   weather?: WeatherRouteDeps;
   telegram?: TelegramDeps;
+  rateLimit?: {
+    readLimit?: number;
+    writeLimit?: number;
+    windowMs?: number;
+    disabled?: boolean;
+  };
 }
 
 export function createApp(deps: AppDeps = {}) {
@@ -20,6 +27,30 @@ export function createApp(deps: AppDeps = {}) {
     c.header("X-Content-Type-Options", "nosniff");
     c.header("Referrer-Policy", "strict-origin-when-cross-origin");
   });
+
+  if (!deps.rateLimit?.disabled) {
+    const windowMs = deps.rateLimit?.windowMs ?? 60_000;
+    const readLimiter = createRateLimiter({
+      limit: deps.rateLimit?.readLimit ?? 90,
+      windowMs,
+      keyPrefix: "read",
+    });
+    const writeLimiter = createRateLimiter({
+      limit: deps.rateLimit?.writeLimit ?? 30,
+      windowMs,
+      keyPrefix: "write",
+    });
+
+    app.use("/forecast", readLimiter);
+    app.use("/geocode", readLimiter);
+    app.use("/reverse-geocode", readLimiter);
+    app.use("/radar", readLimiter);
+
+    app.use("/locations/*", writeLimiter);
+    app.use("/alerts/*", writeLimiter);
+    app.use("/telegram/link", writeLimiter);
+    app.use("/auth/restore", writeLimiter);
+  }
 
   app.get("/health", async (c) => {
     let db = "unknown";

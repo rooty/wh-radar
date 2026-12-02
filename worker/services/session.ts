@@ -46,16 +46,11 @@ async function verifySignedValue(token: string, secret: string): Promise<string 
   return timingSafeEqual(token, expected) ? payload : null;
 }
 
-export async function getOrCreateSessionUserId(c: Context<{ Bindings: Env }>): Promise<string> {
+export async function setSessionUserId(
+  c: Context<{ Bindings: Env }>,
+  userId: string,
+): Promise<void> {
   const secret = getSecret(c.env);
-  const rawCookie = getCookie(c, COOKIE_NAME);
-
-  if (rawCookie) {
-    const verified = await verifySignedValue(rawCookie, secret);
-    if (verified) return verified;
-  }
-
-  const userId = crypto.randomUUID();
   const signed = await signValue(userId, secret);
   const isHttps = c.req.url.startsWith("https://");
 
@@ -66,7 +61,19 @@ export async function getOrCreateSessionUserId(c: Context<{ Bindings: Env }>): P
     path: "/",
     maxAge: 60 * 60 * 24 * 365,
   });
+}
 
+export async function getOrCreateSessionUserId(c: Context<{ Bindings: Env }>): Promise<string> {
+  const secret = getSecret(c.env);
+  const rawCookie = getCookie(c, COOKIE_NAME);
+
+  if (rawCookie) {
+    const verified = await verifySignedValue(rawCookie, secret);
+    if (verified) return verified;
+  }
+
+  const userId = crypto.randomUUID();
+  await setSessionUserId(c, userId);
   return userId;
 }
 

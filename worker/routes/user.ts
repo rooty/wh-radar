@@ -2,6 +2,7 @@ import { Hono } from "hono";
 import { normalizeLang, SUPPORTED_LANGS } from "../../shared/i18n";
 import type { Env } from "../env";
 import {
+  consumeWebRestoreToken,
   deleteLocation,
   ensureUser,
   getTelegramLinkByUser,
@@ -9,7 +10,7 @@ import {
   updateUserSettings,
   upsertLocation,
 } from "../services/db";
-import { getOrCreateSessionUserId } from "../services/session";
+import { getOrCreateSessionUserId, setSessionUserId } from "../services/session";
 import { parseCoordinates } from "../services/weather";
 
 export function createUserRoutes() {
@@ -114,6 +115,18 @@ export function createUserRoutes() {
     }
     await deleteLocation(c.env.DB, userId, locationId);
     return c.json({ ok: true });
+  });
+
+  router.post("/auth/restore", async (c) => {
+    const body = (await c.req.json().catch(() => null)) as { token?: string } | null;
+    const token = typeof body?.token === "string" ? body.token.trim() : "";
+    if (!token) return c.json({ error: "invalid_token" }, 400);
+
+    const found = await consumeWebRestoreToken(c.env.DB, token);
+    if (!found) return c.json({ error: "token_expired" }, 404);
+
+    await setSessionUserId(c, found.userId);
+    return c.json({ ok: true, userId: found.userId });
   });
 
   return router;

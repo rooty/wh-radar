@@ -268,6 +268,20 @@ export async function markTelegramBlocked(db: D1Database, chatId: number): Promi
   ]);
 }
 
+export async function consumeWebRestoreToken(
+  db: D1Database,
+  token: string,
+): Promise<{ userId: string } | null> {
+  const row = await db
+    .prepare("SELECT user_id FROM link_tokens WHERE token = ? AND expires_at > unixepoch()")
+    .bind(token)
+    .first<{ user_id: string }>();
+
+  if (!row) return null;
+  await db.prepare("DELETE FROM link_tokens WHERE token = ?").bind(token).run();
+  return { userId: row.user_id };
+}
+
 export async function unlinkTelegram(db: D1Database, userId: string): Promise<void> {
   await db.prepare("DELETE FROM telegram_links WHERE user_id = ?").bind(userId).run();
 }
