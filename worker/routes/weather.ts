@@ -1,0 +1,72 @@
+import { Hono } from "hono";
+import { normalizeLang } from "../../shared/i18n";
+import type { Env } from "../env";
+import { reverseGeocode, searchCities } from "../services/geocode";
+import { fetchForecast, parseCoordinates, WeatherUpstreamError } from "../services/weather";
+
+export interface WeatherRouteDeps {
+  fetchImpl?: typeof fetch;
+}
+
+export function createWeatherRoutes(deps: WeatherRouteDeps = {}) {
+  const router = new Hono<{ Bindings: Env }>();
+
+  router.get("/forecast", async (c) => {
+    const coords = parseCoordinates(c.req.query("lat"), c.req.query("lon"));
+    if (!coords) {
+      return c.json({ error: "invalid_coordinates" }, 400);
+    }
+
+    try {
+      const { data, cached } = await fetchForecast(coords.lat, coords.lon, {
+        fetchImpl: deps.fetchImpl,
+      });
+      c.header("X-Cache", cached ? "HIT" : "MISS");
+      c.header("Cache-Control", "public, max-age=300");
+      return c.json(data);
+    } catch (err) {
+      if (err instanceof WeatherUpstreamError) {
+        return c.json({ error: "weather_upstream_error", message: err.message }, 502);
+      }
+      throw err;
+    }
+  });
+
+  router.get("/geocode", async (c) => {
+    const q = (c.req.query("q") ?? "").trim();
+    if (q.length < 2) {
+      return c.json({ results: [] });
+    }
+    if (q.length > 100) {
+      return c.json({ error: "query_too_long" }, 400);
+    }
+
+    const lang = normalizeLang(c.req.query("lang"));
+    try {
+      const results = await searchCities(q, lang, { fetchImpl: deps.fetchImpl });
+      c.header("Cache-Control", "public, max-age=1800");
+      return c.json({ results });
+    } catch (err) {
+      if (err instanceof WeatherUpstreamError) {
+        return c.json({ error: "geocode_upstream_error", message: err.message }, 502);
+      }
+      throw err;
+    }
+  });
+
+  router.get("/reverse-geocode", async (c) => {
+    const coords = parseCoordinates(c.req.query("lat"), c.req.query("lon"));
+    if (!coords) {
+      return c.json({ error: "invalid_coordinates" }, 400);
+    }
+
+    const lang = normalizeLang(c.req.query("lang"));
+    const result = await reverseGeocode(coords.lat, coords.lon, lang, {
+      fetchImpl: deps.fetchImpl,
+    });
+    c.header("Cache-Control", "public, max-age=1800");
+    return c.json({ result });
+  });
+
+  return router;
+}

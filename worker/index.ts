@@ -1,25 +1,38 @@
 import { Hono } from "hono";
 import type { Env } from "./env";
+import { createWeatherRoutes, type WeatherRouteDeps } from "./routes/weather";
 
-const app = new Hono<{ Bindings: Env }>().basePath("/api");
+export interface AppDeps {
+  weather?: WeatherRouteDeps;
+}
 
-app.get("/health", async (c) => {
-  let db = "unknown";
-  try {
-    await c.env.DB.prepare("SELECT 1").first();
-    db = "ok";
-  } catch {
-    db = "error";
-  }
-  return c.json({ status: "ok", db, time: new Date().toISOString() });
-});
+export function createApp(deps: AppDeps = {}) {
+  const app = new Hono<{ Bindings: Env }>().basePath("/api");
 
-app.notFound((c) => c.json({ error: "not_found" }, 404));
+  app.get("/health", async (c) => {
+    let db = "unknown";
+    try {
+      await c.env.DB.prepare("SELECT 1").first();
+      db = "ok";
+    } catch {
+      db = "error";
+    }
+    return c.json({ status: "ok", db, time: new Date().toISOString() });
+  });
 
-app.onError((err, c) => {
-  console.error(err);
-  return c.json({ error: "internal_error" }, 500);
-});
+  app.route("/", createWeatherRoutes(deps.weather));
+
+  app.notFound((c) => c.json({ error: "not_found" }, 404));
+
+  app.onError((err, c) => {
+    console.error(err);
+    return c.json({ error: "internal_error" }, 500);
+  });
+
+  return app;
+}
+
+const app = createApp();
 
 export default {
   fetch: app.fetch,
