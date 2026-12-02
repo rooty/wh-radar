@@ -2,6 +2,7 @@
   "$schema": "node_modules/wrangler/config-schema.json",
   "name": "wh-radar",
   "main": "worker/index.ts",
+  "workers_dev": true,
   "compatibility_date": "2026-11-01",
   "compatibility_flags": ["nodejs_compat"],
 
@@ -15,19 +16,19 @@
     {
       "binding": "DB",
       "database_name": "wh-radar",
-      // Заменить на реальный id после `wrangler d1 create wh-radar`
-      "database_id": "00000000-0000-0000-0000-000000000000",
+      "database_id": "fe478058-0120-4ace-afdc-b24c6efff85d",
       "migrations_dir": "migrations"
     }
   ],
 
-  // Проверка правил оповещений (этап 4)
-  "triggers": {
-    "crons": ["*/15 * * * *"]
-  },
+  // На бесплатном тарифе Cloudflare лимит — 5 Cron Triggers на аккаунт.
+  // Если слот свободен, можно раскомментировать:
+  // "triggers": { "crons": ["*/15 * * * *"] },
+  // Иначе используйте внешний cron на POST /api/cron/alerts с заголовком X-Cron-Secret.
 
   "vars": {
-    "TELEGRAM_BOT_USERNAME": "wh_radar_bot"
+    "TELEGRAM_BOT_USERNAME": "wh_radar_bot",
+    "APP_ORIGIN": "https://wh-radar.blackrooty.workers.dev"
   },
   // Секреты (wrangler secret put ...):
   //   TELEGRAM_BOT_TOKEN, TELEGRAM_WEBHOOK_SECRET, SESSION_SECRET

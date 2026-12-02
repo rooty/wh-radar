@@ -277,4 +277,28 @@ describe("alert evaluation and cron", () => {
     expect(second).toEqual({ checked: 2, sent: 0 });
     expect(sentPayloads).toHaveLength(1);
   });
+
+  it("protects POST /api/cron/alerts with CRON_SECRET", async () => {
+    const db = createTestD1();
+    const env: Env = {
+      DB: db,
+      ASSETS: {} as Fetcher,
+      TELEGRAM_BOT_USERNAME: "wh_radar_bot",
+      TELEGRAM_BOT_TOKEN: "bot-token",
+      CRON_SECRET: "cron-secret-xyz",
+    };
+
+    const app = createApp({ rateLimit: { disabled: true } });
+
+    const unauth = await app.request("/api/cron/alerts", { method: "POST" }, env);
+    expect(unauth.status).toBe(401);
+
+    const ok = await app.request(
+      "/api/cron/alerts",
+      { method: "POST", headers: { "X-Cron-Secret": "cron-secret-xyz" } },
+      env,
+    );
+    expect(ok.status).toBe(200);
+    expect(await ok.json()).toEqual({ ok: true, checked: 0, sent: 0 });
+  });
 });

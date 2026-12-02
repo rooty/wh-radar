@@ -8,7 +8,8 @@ import {
 import type { Lang } from "../../shared/i18n";
 import type { Env } from "../env";
 import { ensureUser, getTelegramLinkByUser, upsertLocation } from "../services/db";
-import { getOrCreateSessionUserId } from "../services/session";
+import { runScheduledAlerts } from "../services/alerts";
+import { getOrCreateSessionUserId, verifyWebhookSecret } from "../services/session";
 import { sendTelegramMessage, type TelegramDeps } from "../services/telegram";
 import { parseCoordinates } from "../services/weather";
 
@@ -266,6 +267,23 @@ export function createAlertRoutes(deps: TelegramDeps = {}) {
     }
 
     return c.json({ ok: true });
+  });
+
+  // Альтернативный HTTP-триггер для проверки оповещений (если лимит Cron Triggers на аккаунте исчерпан)
+  router.post("/cron/alerts", async (c) => {
+    const expected = c.env.CRON_SECRET || c.env.TELEGRAM_WEBHOOK_SECRET;
+    if (!expected) {
+      return c.json({ error: "cron_secret_not_configured" }, 503);
+    }
+    const provided =
+      c.req.header("X-Cron-Secret") ||
+      c.req.header("Authorization")?.replace(/^Bearer\s+/i, "");
+    if (!verifyWebhookSecret(provided, expected)) {
+      return c.json({ error: "unauthorized" }, 401);
+    }
+
+    const stats = await runScheduledAlerts(c.env, Date.now(), { fetchImpl: deps.fetchImpl });
+    return c.json({ ok: true, ...stats });
   });
 
   return router;
