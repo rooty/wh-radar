@@ -1,9 +1,13 @@
 import { Hono } from "hono";
 import type { Env } from "./env";
+import { createTelegramRoutes } from "./routes/telegram";
+import { createUserRoutes } from "./routes/user";
 import { createWeatherRoutes, type WeatherRouteDeps } from "./routes/weather";
+import type { TelegramDeps } from "./services/telegram";
 
 export interface AppDeps {
   weather?: WeatherRouteDeps;
+  telegram?: TelegramDeps;
 }
 
 export function createApp(deps: AppDeps = {}) {
@@ -21,6 +25,8 @@ export function createApp(deps: AppDeps = {}) {
   });
 
   app.route("/", createWeatherRoutes(deps.weather));
+  app.route("/", createUserRoutes());
+  app.route("/", createTelegramRoutes(deps.telegram));
 
   app.notFound((c) => c.json({ error: "not_found" }, 404));
 

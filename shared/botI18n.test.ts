@@ -1,0 +1,75 @@
+import { describe, expect, it } from "vitest";
+import type { ForecastData } from "./weather";
+import { escapeHtml, formatBotNow, formatBotToday, formatBotWeek } from "./botI18n";
+
+const SAMPLE_FORECAST: ForecastData = {
+  location: { lat: 52.23, lon: 21.01, timezone: "Europe/Warsaw", utcOffsetSeconds: 3600 },
+  fetchedAt: "2026-12-02T18:00:00Z",
+  current: {
+    time: "2026-12-02T19:00",
+    temperature: -2.4,
+    apparentTemperature: -6.1,
+    humidity: 72,
+    pressure: 1020,
+    windSpeed: 3.5,
+    windGusts: 6.2,
+    windDirection: 270,
+    precipitation: 0,
+    cloudCover: 60,
+    uvIndex: 0,
+    isDay: false,
+    weatherCode: 2,
+  },
+  hourly: Array.from({ length: 12 }, (_, i) => ({
+    time: `2026-12-02T${String(i).padStart(2, "0")}:00`,
+    temperature: -2 + i * 0.5,
+    apparentTemperature: -5 + i * 0.5,
+    precipitationProbability: i === 3 ? 60 : 0,
+    precipitation: 0,
+    weatherCode: 2,
+    windSpeed: 3,
+    windGusts: 5,
+    humidity: 70,
+    uvIndex: 0,
+    isDay: true,
+  })),
+  daily: [
+    {
+      date: "2026-12-02",
+      weatherCode: 61,
+      tempMax: 3,
+      tempMin: -3,
+      apparentTempMax: 0,
+      apparentTempMin: -7,
+      sunrise: "2026-12-02T07:24",
+      sunset: "2026-12-02T15:26",
+      precipitationSum: 2.1,
+      precipitationProbabilityMax: 70,
+      windSpeedMax: 4,
+      windGustsMax: 8,
+      uvIndexMax: 1,
+    },
+  ],
+  airQuality: null,
+};
+
+describe("botI18n formatters", () => {
+  it("escapes HTML characters in city names", () => {
+    expect(escapeHtml("<City & Town>")).toBe("&lt;City &amp; Town&gt;");
+  });
+
+  it("formats /now, /today, /week in different languages and units", () => {
+    const nowRu = formatBotNow("Варшава", SAMPLE_FORECAST, "ru", "metric");
+    expect(nowRu).toContain("<b>Варшава</b> — сейчас");
+    expect(nowRu).toContain("-2°C");
+
+    const todayEn = formatBotToday("Warsaw", SAMPLE_FORECAST, "en", "imperial");
+    expect(todayEn).toContain("<b>Warsaw</b> — hourly");
+    expect(todayEn).toContain("°F");
+    expect(todayEn).toContain("💧60%");
+
+    const weekPl = formatBotWeek("Warszawa", SAMPLE_FORECAST, "pl", "metric");
+    expect(weekPl).toContain("<b>Warszawa</b> — na 7 dni");
+    expect(weekPl).toContain("02.12");
+  });
+});

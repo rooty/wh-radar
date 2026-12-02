@@ -1,0 +1,427 @@
+import { BOT_COPY, formatBotNow, formatBotToday, formatBotWeek } from "../../shared/botI18n";
+import { normalizeLang, type Lang } from "../../shared/i18n";
+import type { Units } from "../../shared/weather";
+import type { Env } from "../env";
+import {
+  consumeLinkToken,
+  ensureTelegramUser,
+  listLocations,
+  markTelegramBlocked,
+  updateUserSettings,
+  upsertLocation,
+  type UserRow,
+} from "./db";
+import { reverseGeocode, searchCities } from "./geocode";
+import { fetchForecast } from "./weather";
+
+export interface TelegramInlineButton {
+  text: string;
+  callback_data: string;
+}
+
+export interface TelegramSendResult {
+  ok: boolean;
+  blocked?: boolean;
+  retryAfter?: number;
+  status: number;
+}
+
+export interface TelegramUpdate {
+  update_id: number;
+  message?: {
+    message_id: number;
+    from?: { id: number; username?: string; language_code?: string };
+    chat: { id: number; type: string };
+    text?: string;
+    location?: { latitude: number; longitude: number };
+  };
+  callback_query?: {
+    id: string;
+    from: { id: number; username?: string; language_code?: string };
+    message?: { message_id: number; chat: { id: number } };
+    data?: string;
+  };
+}
+
+export interface TelegramDeps {
+  fetchImpl?: typeof fetch;
+}
+
+async function callTelegramApi(
+  token: string,
+  method: string,
+  payload: Record<string, unknown>,
+  fetchImpl: typeof fetch = fetch,
+): Promise<TelegramSendResult> {
+  const res = await fetchImpl(`https://api.telegram.org/bot${token}/${method}`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(payload),
+  });
+
+  if (res.ok) {
+    return { ok: true, status: res.status };
+  }
+
+  let retryAfter: number | undefined;
+  try {
+    const body = (await res.json()) as { parameters?: { retry_after?: number } };
+    retryAfter = body?.parameters?.retry_after;
+  } catch {
+    // ignore parse failure
+  }
+
+  return {
+    ok: false,
+    blocked: res.status === 403,
+    retryAfter,
+    status: res.status,
+  };
+}
+
+export async function sendTelegramMessage(
+  token: string,
+  chatId: number,
+  text: string,
+  opts?: {
+    inlineKeyboard?: TelegramInlineButton[][];
+    fetchImpl?: typeof fetch;
+  },
+): Promise<TelegramSendResult> {
+  return callTelegramApi(
+    token,
+    "sendMessage",
+    {
+      chat_id: chatId,
+      text,
+      parse_mode: "HTML",
+      disable_web_page_preview: true,
+      ...(opts?.inlineKeyboard
+        ? { reply_markup: { inline_keyboard: opts.inlineKeyboard } }
+        : {}),
+    },
+    opts?.fetchImpl,
+  );
+}
+
+function encodeSaveLocCallback(lat: number, lon: number, name: string): string {
+  const prefix = `save_loc:${lat.toFixed(3)}:${lon.toFixed(3)}:`;
+  const encoder = new TextEncoder();
+  const maxNameBytes = 64 - encoder.encode(prefix).length;
+  let result = "";
+  let used = 0;
+  for (const ch of name) {
+    const chBytes = encoder.encode(ch).length;
+    if (used + chBytes > maxNameBytes) break;
+    result += ch;
+    used += chBytes;
+  }
+  return prefix + result;
+}
+
+function buildSettingsKeyboard(lang: Lang, units: Units): TelegramInlineButton[][] {
+  return [
+    [
+      { text: `${units === "metric" ? "✓ " : ""}°C, m/s`, callback_data: "set_units:metric" },
+      { text: `${units === "imperial" ? "✓ " : ""}°F, mph`, callback_data: "set_units:imperial" },
+    ],
+    [
+      { text: `${lang === "ru" ? "✓ " : ""}RU`, callback_data: "set_lang:ru" },
+      { text: `${lang === "en" ? "✓ " : ""}EN`, callback_data: "set_lang:en" },
+      { text: `${lang === "uk" ? "✓ " : ""}UK`, callback_data: "set_lang:uk" },
+      { text: `${lang === "pl" ? "✓ " : ""}PL`, callback_data: "set_lang:pl" },
+    ],
+  ];
+}
+
+async function listUserAlertButtons(db: D1Database, userId: string): Promise<{
+  textKey: "empty" | "list";
+  buttons: TelegramInlineButton[][];
+}> {
+  const rows = await db
+    .prepare(
+      `SELECT a.id, a.type, a.threshold, a.enabled, l.name as loc_name
+       FROM alert_rules a
+       JOIN locations l ON l.id = a.location_id
+       WHERE a.user_id = ?
+       ORDER BY a.id ASC`,
+    )
+    .bind(userId)
+    .all<{
+      id: number;
+      type: string;
+      threshold: number | null;
+      enabled: number;
+      loc_name: string;
+    }>();
+
+  if (rows.results.length === 0) {
+    return { textKey: "empty", buttons: [] };
+  }
+
+  const buttons = rows.results.map((r) => [
+    {
+      text: `${r.enabled ? "🟢" : "⚪️"} ${r.loc_name} · ${r.type}${r.threshold !== null ? ` (${r.threshold})` : ""}`,
+      callback_data: `toggle_alert:${r.id}`,
+    },
+  ]);
+  return { textKey: "list", buttons };
+}
+
+async function resolveDefaultLocation(db: D1Database, userId: string) {
+  const locations = await listLocations(db, userId);
+  return locations[0] ?? null;
+}
+
+export async function handleTelegramUpdate(
+  update: TelegramUpdate,
+  env: Env,
+  deps: TelegramDeps = {},
+): Promise<void> {
+  const token = env.TELEGRAM_BOT_TOKEN;
+  if (!token) return;
+  const fetchImpl = deps.fetchImpl ?? fetch;
+
+  if (update.callback_query) {
+    const cq = update.callback_query;
+    const chatId = cq.message?.chat.id ?? cq.from.id;
+    const fallbackLang = normalizeLang(cq.from.language_code);
+    let user = await ensureTelegramUser(env.DB, chatId, cq.from.username ?? null, fallbackLang);
+    const data = cq.data ?? "";
+
+    if (data.startsWith("set_units:")) {
+      const nextUnits = data.split(":")[1] === "imperial" ? "imperial" : "metric";
+      user = await updateUserSettings(env.DB, user.id, { units: nextUnits });
+      const copy = BOT_COPY[user.lang];
+      if (cq.message) {
+        await callTelegramApi(
+          token,
+          "editMessageText",
+          {
+            chat_id: chatId,
+            message_id: cq.message.message_id,
+            text: copy.settingsTitle,
+            parse_mode: "HTML",
+            reply_markup: { inline_keyboard: buildSettingsKeyboard(user.lang, user.units) },
+          },
+          fetchImpl,
+        );
+      }
+      await callTelegramApi(token, "answerCallbackQuery", { callback_query_id: cq.id }, fetchImpl);
+      return;
+    }
+
+    if (data.startsWith("set_lang:")) {
+      const nextLang = normalizeLang(data.split(":")[1]);
+      user = await updateUserSettings(env.DB, user.id, { lang: nextLang });
+      const copy = BOT_COPY[user.lang];
+      if (cq.message) {
+        await callTelegramApi(
+          token,
+          "editMessageText",
+          {
+            chat_id: chatId,
+            message_id: cq.message.message_id,
+            text: copy.settingsTitle,
+            parse_mode: "HTML",
+            reply_markup: { inline_keyboard: buildSettingsKeyboard(user.lang, user.units) },
+          },
+          fetchImpl,
+        );
+      }
+      await callTelegramApi(token, "answerCallbackQuery", { callback_query_id: cq.id }, fetchImpl);
+      return;
+    }
+
+    if (data.startsWith("save_loc:")) {
+      const parts = data.split(":");
+      const lat = Number(parts[1]);
+      const lon = Number(parts[2]);
+      const name = parts.slice(3).join(":") || `${lat.toFixed(2)}, ${lon.toFixed(2)}`;
+      if (Number.isFinite(lat) && Number.isFinite(lon)) {
+        await upsertLocation(env.DB, user.id, { name, lat, lon, isDefault: true });
+        await callTelegramApi(
+          token,
+          "answerCallbackQuery",
+          { callback_query_id: cq.id, text: BOT_COPY[user.lang].locationSaved(name) },
+          fetchImpl,
+        );
+        return;
+      }
+    }
+
+    if (data.startsWith("toggle_alert:")) {
+      const ruleId = Number(data.split(":")[1]);
+      if (Number.isInteger(ruleId)) {
+        await env.DB
+          .prepare("UPDATE alert_rules SET enabled = CASE WHEN enabled = 1 THEN 0 ELSE 1 END WHERE id = ? AND user_id = ?")
+          .bind(ruleId, user.id)
+          .run();
+        const alerts = await listUserAlertButtons(env.DB, user.id);
+        const copy = BOT_COPY[user.lang];
+        if (cq.message) {
+          await callTelegramApi(
+            token,
+            "editMessageText",
+            {
+              chat_id: chatId,
+              message_id: cq.message.message_id,
+              text: alerts.textKey === "empty" ? copy.alertsEmpty : copy.alertsTitle,
+              parse_mode: "HTML",
+              ...(alerts.buttons.length > 0
+                ? { reply_markup: { inline_keyboard: alerts.buttons } }
+                : {}),
+            },
+            fetchImpl,
+          );
+        }
+      }
+    }
+
+    await callTelegramApi(token, "answerCallbackQuery", { callback_query_id: cq.id }, fetchImpl);
+    return;
+  }
+
+  const msg = update.message;
+  if (!msg) return;
+
+  const chatId = msg.chat.id;
+  const username = msg.from?.username ?? null;
+  const fallbackLang = normalizeLang(msg.from?.language_code);
+
+  const sendReply = async (text: string, inlineKeyboard?: TelegramInlineButton[][]) => {
+    const res = await sendTelegramMessage(token, chatId, text, { inlineKeyboard, fetchImpl });
+    if (res.blocked) {
+      await markTelegramBlocked(env.DB, chatId);
+    }
+  };
+
+  // Привязка аккаунта по /start <token>
+  const text = (msg.text ?? "").trim();
+  if (text.startsWith("/start")) {
+    const parts = text.split(/\s+/);
+    const linkToken = parts[1];
+    if (linkToken) {
+      const linked = await consumeLinkToken(env.DB, linkToken, chatId, username);
+      if (linked) {
+        const user = await env.DB
+          .prepare("SELECT * FROM users WHERE id = ?")
+          .bind(linked.userId)
+          .first<UserRow>();
+        const lang = user?.lang ?? fallbackLang;
+        await sendReply(`${BOT_COPY[lang].linkedOk}\n\n${BOT_COPY[lang].welcome}`);
+        return;
+      }
+      await sendReply(BOT_COPY[fallbackLang].linkExpired);
+      return;
+    }
+
+    const user = await ensureTelegramUser(env.DB, chatId, username, fallbackLang);
+    await sendReply(BOT_COPY[user.lang].welcome);
+    return;
+  }
+
+  const user = await ensureTelegramUser(env.DB, chatId, username, fallbackLang);
+  const copy = BOT_COPY[user.lang];
+
+  // Получена геолокация
+  if (msg.location) {
+    const { latitude: lat, longitude: lon } = msg.location;
+    const [{ data: forecast }, place] = await Promise.all([
+      fetchForecast(lat, lon, { includeAirQuality: false, fetchImpl }),
+      reverseGeocode(lat, lon, user.lang, { fetchImpl }),
+    ]);
+    const name = place?.name ?? `${lat.toFixed(2)}, ${lon.toFixed(2)}`;
+    await sendReply(formatBotNow(name, forecast, user.lang, user.units), [
+      [{ text: copy.savePlaceBtn, callback_data: encodeSaveLocCallback(lat, lon, name) }],
+    ]);
+    return;
+  }
+
+  if (!text) return;
+
+  const cmd = text.split(/\s+/)[0]?.split("@")[0]?.toLowerCase() ?? "";
+
+  if (cmd === "/help") {
+    await sendReply(copy.helpText);
+    return;
+  }
+
+  if (cmd === "/settings") {
+    await sendReply(copy.settingsTitle, buildSettingsKeyboard(user.lang, user.units));
+    return;
+  }
+
+  if (cmd === "/alerts") {
+    const alerts = await listUserAlertButtons(env.DB, user.id);
+    await sendReply(
+      alerts.textKey === "empty" ? copy.alertsEmpty : copy.alertsTitle,
+      alerts.buttons.length > 0 ? alerts.buttons : undefined,
+    );
+    return;
+  }
+
+  if (cmd === "/stop") {
+    await env.DB.prepare("UPDATE alert_rules SET enabled = 0 WHERE user_id = ?").bind(user.id).run();
+    await sendReply(copy.stoppedAll);
+    return;
+  }
+
+  if (cmd === "/now" || cmd === "/today" || cmd === "/week") {
+    const arg = text.slice(cmd.length).trim();
+    let target: { name: string; lat: number; lon: number } | null = null;
+
+    if (arg.length >= 2) {
+      const found = await searchCities(arg, user.lang, { count: 1, fetchImpl });
+      if (found[0]) {
+        target = { name: found[0].name, lat: found[0].lat, lon: found[0].lon };
+      } else {
+        await sendReply(copy.cityNotFound(arg));
+        return;
+      }
+    } else {
+      target = await resolveDefaultLocation(env.DB, user.id);
+    }
+
+    if (!target) {
+      await sendReply(copy.noLocation);
+      return;
+    }
+
+    const { data: forecast } = await fetchForecast(target.lat, target.lon, {
+      includeAirQuality: false,
+      fetchImpl,
+    });
+
+    if (cmd === "/now") {
+      await sendReply(formatBotNow(target.name, forecast, user.lang, user.units));
+    } else if (cmd === "/today") {
+      await sendReply(formatBotToday(target.name, forecast, user.lang, user.units));
+    } else {
+      await sendReply(formatBotWeek(target.name, forecast, user.lang, user.units));
+    }
+    return;
+  }
+
+  // Свободный текст — поиск города и текущая погода
+  if (!text.startsWith("/")) {
+    const found = await searchCities(text, user.lang, { count: 1, fetchImpl });
+    const city = found[0];
+    if (!city) {
+      await sendReply(copy.cityNotFound(text));
+      return;
+    }
+    const { data: forecast } = await fetchForecast(city.lat, city.lon, {
+      includeAirQuality: false,
+      fetchImpl,
+    });
+    await sendReply(formatBotNow(city.name, forecast, user.lang, user.units), [
+      [
+        {
+          text: copy.savePlaceBtn,
+          callback_data: encodeSaveLocCallback(city.lat, city.lon, city.name),
+        },
+      ],
+    ]);
+  }
+}
