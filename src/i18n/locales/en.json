@@ -1,0 +1,5 @@
+{
+  "app": { "title": "wh-radar", "tagline": "Current weather and forecast" },
+  "lang": { "label": "Language" },
+  "status": { "checking": "Checking API…", "ok": "API is up", "error": "API unavailable" }
+}

@@ -1,0 +1,5 @@
+{
+  "app": { "title": "wh-radar", "tagline": "Погода зараз і прогноз" },
+  "lang": { "label": "Мова" },
+  "status": { "checking": "Перевірка API…", "ok": "API працює", "error": "API недоступний" }
+}

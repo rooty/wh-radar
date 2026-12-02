@@ -1,0 +1,5 @@
+{
+  "app": { "title": "wh-radar", "tagline": "Pogoda teraz i prognoza" },
+  "lang": { "label": "Język" },
+  "status": { "checking": "Sprawdzanie API…", "ok": "API działa", "error": "API niedostępne" }
+}
