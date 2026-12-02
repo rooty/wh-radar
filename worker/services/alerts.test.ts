@@ -490,4 +490,159 @@ describe("alert evaluation and cron", () => {
     expect(sentText).toContain("Пил та алергени");
     expect(sentText).toContain("Повітря нормальне");
   });
+
+  it("delivers shared alerts to all non-muted subscribers and isolates personal mutes", async () => {
+    const db = createTestD1();
+    const env: Env = {
+      DB: db,
+      ASSETS: {} as Fetcher,
+      TELEGRAM_BOT_USERNAME: "wh_radar_bot",
+      TELEGRAM_BOT_TOKEN: "bot-token",
+    };
+
+    const app = createApp({ rateLimit: { disabled: true } });
+
+    // User A (владелец, язык uk) и User B (подписчик, язык ru)
+    const meA = await app.request("/api/me", {}, env);
+    const cookieA = meA.headers.get("Set-Cookie")!.split(";")[0]!;
+    const userA = ((await meA.json()) as { user: { id: string } }).user.id;
+    await app.request(
+      "/api/me",
+      { method: "PATCH", headers: { "Content-Type": "application/json", Cookie: cookieA }, body: JSON.stringify({ lang: "uk" }) },
+      env,
+    );
+    await db
+      .prepare("INSERT INTO telegram_links (user_id, chat_id, username, blocked) VALUES (?, ?, ?, 0)")
+      .bind(userA, 1001, "owner")
+      .run();
+
+    const meB = await app.request("/api/me", {}, env);
+    const cookieB = meB.headers.get("Set-Cookie")!.split(";")[0]!;
+    const userB = ((await meB.json()) as { user: { id: string } }).user.id;
+    await db
+      .prepare("INSERT INTO telegram_links (user_id, chat_id, username, blocked) VALUES (?, ?, ?, 0)")
+      .bind(userB, 1002, "sub")
+      .run();
+
+    // User A создаёт общее правило
+    const createRes = await app.request(
+      "/api/alerts",
+      {
+        method: "POST",
+        headers: { "Content-Type": "application/json", Cookie: cookieA },
+        body: JSON.stringify({
+          location: { name: "Rudniki", lat: 50.88, lon: 19.25 },
+          type: "precip",
+          threshold: 60,
+          leadHours: 3,
+          isShared: true,
+        }),
+      },
+      env,
+    );
+    expect(createRes.status).toBe(201);
+    const createdRuleId = ((await createRes.json()) as { rule: { id: number } }).rule.id;
+
+    // User B видит общее правило, не может удалить, но может выключить у себя
+    const listB = (await (
+      await app.request("/api/alerts", { headers: { Cookie: cookieB } }, env)
+    ).json()) as { rules: Array<{ id: number; isShared: boolean; isOwner: boolean; enabled: boolean }> };
+    expect(listB.rules).toHaveLength(1);
+    expect(listB.rules[0]?.isShared).toBe(true);
+    expect(listB.rules[0]?.isOwner).toBe(false);
+    expect(listB.rules[0]?.enabled).toBe(true);
+
+    const delB = await app.request(`/api/alerts/${createdRuleId}`, { method: "DELETE", headers: { Cookie: cookieB } }, env);
+    expect(delB.status).toBe(404);
+
+    // Пока оба включены -> cron шлёт обоим в их языках
+    const sentToChats: Array<{ chatId: number; text: string }> = [];
+    const mockFetch: typeof fetch = async (input, init) => {
+      const url = typeof input === "string" ? input : input instanceof URL ? input.toString() : input.url;
+      if (url.includes("api.open-meteo.com")) {
+        return new Response(
+          JSON.stringify({
+            latitude: 50.88,
+            longitude: 19.25,
+            utc_offset_seconds: 3600,
+            timezone: "Europe/Warsaw",
+            current: {
+              time: "2026-12-02T08:00",
+              temperature_2m: 2,
+              relative_humidity_2m: 80,
+              apparent_temperature: -1,
+              is_day: 1,
+              precipitation: 0,
+              weather_code: 3,
+              cloud_cover: 80,
+              pressure_msl: 1010,
+              wind_speed_10m: 4,
+              wind_gusts_10m: 7,
+              wind_direction_10m: 200,
+            },
+            hourly: {
+              time: BASE_FORECAST.hourly.map((h) => h.time),
+              temperature_2m: BASE_FORECAST.hourly.map((h) => h.temperature),
+              relative_humidity_2m: BASE_FORECAST.hourly.map((h) => h.humidity),
+              apparent_temperature: BASE_FORECAST.hourly.map((h) => h.apparentTemperature),
+              precipitation_probability: BASE_FORECAST.hourly.map((h) => h.precipitationProbability),
+              precipitation: BASE_FORECAST.hourly.map((h) => h.precipitation),
+              weather_code: BASE_FORECAST.hourly.map((h) => h.weatherCode),
+              wind_speed_10m: BASE_FORECAST.hourly.map((h) => h.windSpeed),
+              wind_gusts_10m: BASE_FORECAST.hourly.map((h) => h.windGusts),
+              uv_index: BASE_FORECAST.hourly.map((h) => h.uvIndex),
+              is_day: BASE_FORECAST.hourly.map((h) => (h.isDay ? 1 : 0)),
+            },
+            daily: {
+              time: BASE_FORECAST.daily.map((d) => d.date),
+              weather_code: BASE_FORECAST.daily.map((d) => d.weatherCode),
+              temperature_2m_max: BASE_FORECAST.daily.map((d) => d.tempMax),
+              temperature_2m_min: BASE_FORECAST.daily.map((d) => d.tempMin),
+              apparent_temperature_max: BASE_FORECAST.daily.map((d) => d.apparentTempMax),
+              apparent_temperature_min: BASE_FORECAST.daily.map((d) => d.apparentTempMin),
+              sunrise: BASE_FORECAST.daily.map((d) => d.sunrise),
+              sunset: BASE_FORECAST.daily.map((d) => d.sunset),
+              uv_index_max: BASE_FORECAST.daily.map((d) => d.uvIndexMax),
+              precipitation_sum: BASE_FORECAST.daily.map((d) => d.precipitationSum),
+              precipitation_probability_max: BASE_FORECAST.daily.map((d) => d.precipitationProbabilityMax),
+              wind_speed_10m_max: BASE_FORECAST.daily.map((d) => d.windSpeedMax),
+              wind_gusts_10m_max: BASE_FORECAST.daily.map((d) => d.windGustsMax),
+            },
+          }),
+          { status: 200 },
+        );
+      }
+      if (url.includes("api.telegram.org")) {
+        const b = JSON.parse(String(init?.body ?? "{}")) as { chat_id: number; text: string };
+        sentToChats.push({ chatId: b.chat_id, text: b.text });
+        return new Response(JSON.stringify({ ok: true }), { status: 200 });
+      }
+      return new Response("not found", { status: 404 });
+    };
+
+    const tick = Date.UTC(2026, 11, 2, 7, 5, 0);
+    const res = await runScheduledAlerts(env, tick, { fetchImpl: mockFetch });
+    expect(res).toEqual({ checked: 2, sent: 2 });
+    expect(sentToChats.find((m) => m.chatId === 1001)?.text).toContain("Очікуються опади");
+    expect(sentToChats.find((m) => m.chatId === 1002)?.text).toContain("Ожидаются осадки");
+
+    // User B отключает общее правило у себя — для User A оно остаётся включённым
+    await app.request(
+      `/api/alerts/${createdRuleId}`,
+      {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json", Cookie: cookieB },
+        body: JSON.stringify({ enabled: false }),
+      },
+      env,
+    );
+    const listAAfter = (await (
+      await app.request("/api/alerts", { headers: { Cookie: cookieA } }, env)
+    ).json()) as { rules: Array<{ enabled: boolean }> };
+    const listBAfter = (await (
+      await app.request("/api/alerts", { headers: { Cookie: cookieB } }, env)
+    ).json()) as { rules: Array<{ enabled: boolean }> };
+    expect(listAAfter.rules[0]?.enabled).toBe(true);
+    expect(listBAfter.rules[0]?.enabled).toBe(false);
+  });
 });

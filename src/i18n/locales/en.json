@@ -103,7 +103,13 @@
     "commandsTitle": "Telegram Bot Commands",
     "commandsHint": "You can also send a city name, share GPS location, or use inline mode: @{{bot}} Warsaw",
     "copied": "Copied",
-    "restoreHint": "Already connected on another device? Send /site to the bot in Telegram and open the link here to sync your profile."
+    "restoreHint": "Already connected on another device? Send /site to the bot in Telegram and open the link here to sync your profile.",
+    "isSharedLabel": "Shared rule (for all bot subscribers)",
+    "sharedTitle": "Shared Alerts",
+    "personalTitle": "Personal Alerts",
+    "sharedBadge": "Shared",
+    "emptyShared": "No shared alert rules yet.",
+    "emptyPersonal": "No personal alert rules yet."
   },
   "radar": {
     "title": "Precipitation Radar",

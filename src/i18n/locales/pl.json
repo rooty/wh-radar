@@ -103,7 +103,13 @@
     "commandsTitle": "Komendy bota Telegram",
     "commandsHint": "Możesz też wysłać nazwę miasta, lokalizację GPS lub użyć trybu inline: @{{bot}} Warszawa",
     "copied": "Skopiowano",
-    "restoreHint": "Połączono już na innym urządzeniu? Wyślij /site do bota w Telegramie i otwórz link tutaj, aby zsynchronizować profil."
+    "restoreHint": "Połączono już na innym urządzeniu? Wyślij /site do bota w Telegramie i otwórz link tutaj, aby zsynchronizować profil.",
+    "isSharedLabel": "Wspólna reguła (dla wszystkich subskrybentów bota)",
+    "sharedTitle": "Wspólne alerty",
+    "personalTitle": "Osobiste alerty",
+    "sharedBadge": "Wspólna",
+    "emptyShared": "Brak wspólnych reguł.",
+    "emptyPersonal": "Brak osobistych reguł."
   },
   "radar": {
     "title": "Radar opadów",

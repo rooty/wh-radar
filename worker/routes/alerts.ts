@@ -15,6 +15,7 @@ import { parseCoordinates } from "../services/weather";
 
 interface AlertRowJoined {
   id: number;
+  user_id: string;
   location_id: number;
   location_name: string;
   lat: number;
@@ -26,9 +27,13 @@ interface AlertRowJoined {
   quiet_from: string | null;
   quiet_to: string | null;
   enabled: number;
+  is_shared: number;
+  muted: number;
 }
 
-function mapRuleRow(r: AlertRowJoined): AlertRuleDTO {
+function mapRuleRow(r: AlertRowJoined, currentUserId: string): AlertRuleDTO {
+  const isOwner = r.user_id === currentUserId;
+  const isShared = r.is_shared === 1;
   return {
     id: r.id,
     locationId: r.location_id,
@@ -41,7 +46,9 @@ function mapRuleRow(r: AlertRowJoined): AlertRuleDTO {
     sendAt: r.send_at,
     quietFrom: r.quiet_from,
     quietTo: r.quiet_to,
-    enabled: r.enabled === 1,
+    enabled: isShared && !isOwner ? r.enabled === 1 && r.muted === 0 : r.enabled === 1 && r.muted === 0,
+    isShared,
+    isOwner,
   };
 }
 
@@ -60,17 +67,20 @@ export function createAlertRoutes(deps: TelegramDeps = {}) {
     await ensureUser(c.env.DB, userId);
 
     const rows = await c.env.DB.prepare(
-      `SELECT a.id, a.location_id, l.name as location_name, l.lat, l.lon,
-              a.type, a.threshold, a.lead_hours, a.send_at, a.quiet_from, a.quiet_to, a.enabled
+      `SELECT a.id, a.user_id, a.location_id, l.name as location_name, l.lat, l.lon,
+              a.type, a.threshold, a.lead_hours, a.send_at, a.quiet_from, a.quiet_to,
+              a.enabled, a.is_shared,
+              CASE WHEN m.rule_id IS NOT NULL THEN 1 ELSE 0 END as muted
        FROM alert_rules a
        JOIN locations l ON l.id = a.location_id
-       WHERE a.user_id = ?
-       ORDER BY a.id DESC`,
+       LEFT JOIN shared_alert_mutes m ON m.rule_id = a.id AND m.user_id = ?
+       WHERE a.user_id = ? OR a.is_shared = 1
+       ORDER BY a.is_shared DESC, a.id DESC`,
     )
-      .bind(userId)
+      .bind(userId, userId)
       .all<AlertRowJoined>();
 
-    return c.json({ rules: rows.results.map(mapRuleRow) });
+    return c.json({ rules: rows.results.map((r) => mapRuleRow(r, userId)) });
   });
 
   router.post("/alerts", async (c) => {
@@ -86,6 +96,7 @@ export function createAlertRoutes(deps: TelegramDeps = {}) {
       sendAt?: string | null;
       quietFrom?: string | null;
       quietTo?: string | null;
+      isShared?: boolean;
     } | null;
 
     if (!body || !isValidAlertType(body.type)) {
@@ -136,18 +147,20 @@ export function createAlertRoutes(deps: TelegramDeps = {}) {
 
     const quietFrom = isValidClockHHMM(body.quietFrom) ? body.quietFrom : null;
     const quietTo = isValidClockHHMM(body.quietTo) ? body.quietTo : null;
+    const isShared = body.isShared === true ? 1 : 0;
 
     const inserted = await c.env.DB.prepare(
-      `INSERT INTO alert_rules (user_id, location_id, type, threshold, lead_hours, send_at, quiet_from, quiet_to, enabled)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, 1)
+      `INSERT INTO alert_rules (user_id, location_id, type, threshold, lead_hours, send_at, quiet_from, quiet_to, enabled, is_shared)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, 1, ?)
        RETURNING id`,
     )
-      .bind(userId, locationId, body.type, threshold, leadHours, sendAt, quietFrom, quietTo)
+      .bind(userId, locationId, body.type, threshold, leadHours, sendAt, quietFrom, quietTo, isShared)
       .first<{ id: number }>();
 
     const created = await c.env.DB.prepare(
-      `SELECT a.id, a.location_id, l.name as location_name, l.lat, l.lon,
-              a.type, a.threshold, a.lead_hours, a.send_at, a.quiet_from, a.quiet_to, a.enabled
+      `SELECT a.id, a.user_id, a.location_id, l.name as location_name, l.lat, l.lon,
+              a.type, a.threshold, a.lead_hours, a.send_at, a.quiet_from, a.quiet_to,
+              a.enabled, a.is_shared, 0 as muted
        FROM alert_rules a
        JOIN locations l ON l.id = a.location_id
        WHERE a.id = ?`,
@@ -155,7 +168,7 @@ export function createAlertRoutes(deps: TelegramDeps = {}) {
       .bind(inserted!.id)
       .first<AlertRowJoined>();
 
-    return c.json({ rule: mapRuleRow(created!) }, 201);
+    return c.json({ rule: mapRuleRow(created!, userId) }, 201);
   });
 
   router.patch("/alerts/:id", async (c) => {
@@ -172,63 +185,94 @@ export function createAlertRoutes(deps: TelegramDeps = {}) {
       sendAt?: string | null;
       quietFrom?: string | null;
       quietTo?: string | null;
+      isShared?: boolean;
     } | null;
 
     if (!body) return c.json({ error: "invalid_json" }, 400);
 
     const existing = await c.env.DB.prepare(
-      "SELECT * FROM alert_rules WHERE id = ? AND user_id = ?",
+      "SELECT id, user_id, is_shared FROM alert_rules WHERE id = ? AND (user_id = ? OR is_shared = 1)",
     )
       .bind(id, userId)
-      .first<{ id: number }>();
+      .first<{ id: number; user_id: string; is_shared: number }>();
     if (!existing) return c.json({ error: "not_found" }, 404);
 
-    const fields: string[] = [];
-    const values: unknown[] = [];
+    // Не-владелец общего правила может только включать/выключать его персонально для себя
+    if (existing.user_id !== userId) {
+      if (typeof body.enabled !== "boolean") {
+        return c.json({ error: "forbidden" }, 403);
+      }
+      if (body.enabled) {
+        await c.env.DB.prepare("DELETE FROM shared_alert_mutes WHERE user_id = ? AND rule_id = ?")
+          .bind(userId, id)
+          .run();
+      } else {
+        await c.env.DB.prepare(
+          "INSERT OR IGNORE INTO shared_alert_mutes (user_id, rule_id) VALUES (?, ?)",
+        )
+          .bind(userId, id)
+          .run();
+      }
+    } else {
+      const fields: string[] = [];
+      const values: unknown[] = [];
 
-    if (typeof body.enabled === "boolean") {
-      fields.push("enabled = ?");
-      values.push(body.enabled ? 1 : 0);
-    }
-    if (body.threshold === null || (typeof body.threshold === "number" && Number.isFinite(body.threshold))) {
-      fields.push("threshold = ?");
-      values.push(body.threshold);
-    }
-    if (typeof body.leadHours === "number" && Number.isInteger(body.leadHours)) {
-      fields.push("lead_hours = ?");
-      values.push(Math.min(24, Math.max(1, body.leadHours)));
-    }
-    if (body.sendAt === null || isValidClockHHMM(body.sendAt)) {
-      fields.push("send_at = ?");
-      values.push(body.sendAt);
-    }
-    if (body.quietFrom === null || isValidClockHHMM(body.quietFrom)) {
-      fields.push("quiet_from = ?");
-      values.push(body.quietFrom);
-    }
-    if (body.quietTo === null || isValidClockHHMM(body.quietTo)) {
-      fields.push("quiet_to = ?");
-      values.push(body.quietTo);
-    }
+      if (typeof body.enabled === "boolean") {
+        fields.push("enabled = ?");
+        values.push(body.enabled ? 1 : 0);
+        if (body.enabled) {
+          await c.env.DB.prepare("DELETE FROM shared_alert_mutes WHERE user_id = ? AND rule_id = ?")
+            .bind(userId, id)
+            .run();
+        }
+      }
+      if (typeof body.isShared === "boolean") {
+        fields.push("is_shared = ?");
+        values.push(body.isShared ? 1 : 0);
+      }
+      if (body.threshold === null || (typeof body.threshold === "number" && Number.isFinite(body.threshold))) {
+        fields.push("threshold = ?");
+        values.push(body.threshold);
+      }
+      if (typeof body.leadHours === "number" && Number.isInteger(body.leadHours)) {
+        fields.push("lead_hours = ?");
+        values.push(Math.min(24, Math.max(1, body.leadHours)));
+      }
+      if (body.sendAt === null || isValidClockHHMM(body.sendAt)) {
+        fields.push("send_at = ?");
+        values.push(body.sendAt);
+      }
+      if (body.quietFrom === null || isValidClockHHMM(body.quietFrom)) {
+        fields.push("quiet_from = ?");
+        values.push(body.quietFrom);
+      }
+      if (body.quietTo === null || isValidClockHHMM(body.quietTo)) {
+        fields.push("quiet_to = ?");
+        values.push(body.quietTo);
+      }
 
-    if (fields.length > 0) {
-      values.push(id, userId);
-      await c.env.DB.prepare(`UPDATE alert_rules SET ${fields.join(", ")} WHERE id = ? AND user_id = ?`)
-        .bind(...values)
-        .run();
+      if (fields.length > 0) {
+        values.push(id, userId);
+        await c.env.DB.prepare(`UPDATE alert_rules SET ${fields.join(", ")} WHERE id = ? AND user_id = ?`)
+          .bind(...values)
+          .run();
+      }
     }
 
     const updated = await c.env.DB.prepare(
-      `SELECT a.id, a.location_id, l.name as location_name, l.lat, l.lon,
-              a.type, a.threshold, a.lead_hours, a.send_at, a.quiet_from, a.quiet_to, a.enabled
+      `SELECT a.id, a.user_id, a.location_id, l.name as location_name, l.lat, l.lon,
+              a.type, a.threshold, a.lead_hours, a.send_at, a.quiet_from, a.quiet_to,
+              a.enabled, a.is_shared,
+              CASE WHEN m.rule_id IS NOT NULL THEN 1 ELSE 0 END as muted
        FROM alert_rules a
        JOIN locations l ON l.id = a.location_id
+       LEFT JOIN shared_alert_mutes m ON m.rule_id = a.id AND m.user_id = ?
        WHERE a.id = ?`,
     )
-      .bind(id)
+      .bind(userId, id)
       .first<AlertRowJoined>();
 
-    return c.json({ rule: mapRuleRow(updated!) });
+    return c.json({ rule: mapRuleRow(updated!, userId) });
   });
 
   router.delete("/alerts/:id", async (c) => {
@@ -237,9 +281,12 @@ export function createAlertRoutes(deps: TelegramDeps = {}) {
     if (!Number.isInteger(id) || id <= 0) {
       return c.json({ error: "invalid_id" }, 400);
     }
-    await c.env.DB.prepare("DELETE FROM alert_rules WHERE id = ? AND user_id = ?")
+    const res = await c.env.DB.prepare("DELETE FROM alert_rules WHERE id = ? AND user_id = ?")
       .bind(id, userId)
       .run();
+    if ((res.meta?.changes ?? 0) === 0) {
+      return c.json({ error: "not_found" }, 404);
+    }
     return c.json({ ok: true });
   });
 

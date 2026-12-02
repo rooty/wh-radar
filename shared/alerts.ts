@@ -25,6 +25,8 @@ export interface AlertRuleDTO {
   quietFrom: string | null;
   quietTo: string | null;
   enabled: boolean;
+  isShared: boolean;
+  isOwner: boolean;
 }
 
 export const DEFAULT_ALERT_THRESHOLDS: Record<AlertType, number | null> = {

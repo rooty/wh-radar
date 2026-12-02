@@ -180,31 +180,40 @@ async function listUserAlertButtons(db: D1Database, userId: string): Promise<{
 }> {
   const rows = await db
     .prepare(
-      `SELECT a.id, a.type, a.threshold, a.enabled, l.name as loc_name
+      `SELECT a.id, a.user_id, a.type, a.threshold, a.enabled, a.is_shared, l.name as loc_name,
+              CASE WHEN m.rule_id IS NOT NULL THEN 1 ELSE 0 END as muted
        FROM alert_rules a
        JOIN locations l ON l.id = a.location_id
-       WHERE a.user_id = ?
-       ORDER BY a.id ASC`,
+       LEFT JOIN shared_alert_mutes m ON m.rule_id = a.id AND m.user_id = ?
+       WHERE a.user_id = ? OR a.is_shared = 1
+       ORDER BY a.is_shared DESC, a.id ASC`,
     )
-    .bind(userId)
+    .bind(userId, userId)
     .all<{
       id: number;
+      user_id: string;
       type: string;
       threshold: number | null;
       enabled: number;
+      is_shared: number;
       loc_name: string;
+      muted: number;
     }>();
 
   if (rows.results.length === 0) {
     return { textKey: "empty", buttons: [] };
   }
 
-  const buttons = rows.results.map((r) => [
-    {
-      text: `${r.enabled ? "🟢" : "⚪️"} ${r.loc_name} · ${r.type}${r.threshold !== null ? ` (${r.threshold})` : ""}`,
-      callback_data: `toggle_alert:${r.id}`,
-    },
-  ]);
+  const buttons = rows.results.map((r) => {
+    const active = r.enabled === 1 && r.muted === 0;
+    const scope = r.is_shared === 1 ? "🌐 " : "";
+    return [
+      {
+        text: `${active ? "🟢" : "⚪️"} ${scope}${r.loc_name} · ${r.type}${r.threshold !== null ? ` (${r.threshold})` : ""}`,
+        callback_data: `toggle_alert:${r.id}`,
+      },
+    ];
+  });
   return { textKey: "list", buttons };
 }
 
@@ -358,10 +367,35 @@ export async function handleTelegramUpdate(
     if (data.startsWith("toggle_alert:")) {
       const ruleId = Number(data.split(":")[1]);
       if (Number.isInteger(ruleId)) {
-        await env.DB
-          .prepare("UPDATE alert_rules SET enabled = CASE WHEN enabled = 1 THEN 0 ELSE 1 END WHERE id = ? AND user_id = ?")
+        const rule = await env.DB
+          .prepare("SELECT id, user_id, is_shared FROM alert_rules WHERE id = ? AND (user_id = ? OR is_shared = 1)")
           .bind(ruleId, user.id)
-          .run();
+          .first<{ id: number; user_id: string; is_shared: number }>();
+
+        if (rule) {
+          if (rule.user_id === user.id) {
+            await env.DB
+              .prepare("UPDATE alert_rules SET enabled = CASE WHEN enabled = 1 THEN 0 ELSE 1 END WHERE id = ? AND user_id = ?")
+              .bind(ruleId, user.id)
+              .run();
+          } else {
+            const muted = await env.DB
+              .prepare("SELECT 1 FROM shared_alert_mutes WHERE user_id = ? AND rule_id = ?")
+              .bind(user.id, ruleId)
+              .first();
+            if (muted) {
+              await env.DB
+                .prepare("DELETE FROM shared_alert_mutes WHERE user_id = ? AND rule_id = ?")
+                .bind(user.id, ruleId)
+                .run();
+            } else {
+              await env.DB
+                .prepare("INSERT OR IGNORE INTO shared_alert_mutes (user_id, rule_id) VALUES (?, ?)")
+                .bind(user.id, ruleId)
+                .run();
+            }
+          }
+        }
         const alerts = await listUserAlertButtons(env.DB, user.id);
         const copy = BOT_COPY[user.lang];
         if (cq.message) {
@@ -479,7 +513,14 @@ export async function handleTelegramUpdate(
   }
 
   if (cmd === "/stop") {
-    await env.DB.prepare("UPDATE alert_rules SET enabled = 0 WHERE user_id = ?").bind(user.id).run();
+    await env.DB.batch([
+      env.DB.prepare("UPDATE alert_rules SET enabled = 0 WHERE user_id = ?").bind(user.id),
+      env.DB
+        .prepare(
+          "INSERT OR IGNORE INTO shared_alert_mutes (user_id, rule_id) SELECT ?, id FROM alert_rules WHERE is_shared = 1 AND user_id != ?",
+        )
+        .bind(user.id, user.id),
+    ]);
     await sendReply(copy.stoppedAll);
     return;
   }

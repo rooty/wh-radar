@@ -79,6 +79,7 @@ export function AlertsPanel({ activeLocation, units }: AlertsPanelProps) {
   const [quietFrom, setQuietFrom] = useState<string>("23:00");
   const [quietTo, setQuietTo] = useState<string>("07:00");
   const [useQuietHours, setUseQuietHours] = useState<boolean>(false);
+  const [isShared, setIsShared] = useState<boolean>(false);
 
   useEffect(() => {
     setThresholdInput(String(toDisplayThreshold(type, DEFAULT_ALERT_THRESHOLDS[type], units)));
@@ -160,11 +161,13 @@ export function AlertsPanel({ activeLocation, units }: AlertsPanelProps) {
           sendAt: type === "daily_summary" ? sendAt : null,
           quietFrom: useQuietHours ? quietFrom : null,
           quietTo: useQuietHours ? quietTo : null,
+          isShared,
         }),
       });
       if (!res.ok) throw new Error("Failed to create rule");
     },
     onSuccess: () => {
+      setIsShared(false);
       void queryClient.invalidateQueries({ queryKey: ["alerts"] });
     },
   });
@@ -194,6 +197,8 @@ export function AlertsPanel({ activeLocation, units }: AlertsPanelProps) {
   const tg = meQuery.data?.telegram;
   const botUsername = tg?.botUsername || "wh_radar_bot";
   const rules = rulesQuery.data?.rules ?? [];
+  const sharedRules = rules.filter((r) => r.isShared);
+  const personalRules = rules.filter((r) => !r.isShared);
 
   const copyCommand = (cmd: string) => {
     const text = `/${cmd}`;
@@ -518,7 +523,17 @@ export function AlertsPanel({ activeLocation, units }: AlertsPanelProps) {
             </div>
           )}
 
-          <div className="mt-5">
+          <div className="mt-4 flex flex-wrap items-center justify-between gap-3 text-xs">
+            <label className="inline-flex items-center gap-2 text-[var(--ink-muted)]">
+              <input
+                type="checkbox"
+                checked={isShared}
+                onChange={(e) => setIsShared(e.target.checked)}
+                className="rounded border-[var(--border)] accent-[var(--accent)]"
+              />
+              <span>{t("alerts.isSharedLabel")}</span>
+            </label>
+
             <button
               type="submit"
               disabled={createRuleMutation.isPending}
@@ -535,69 +550,131 @@ export function AlertsPanel({ activeLocation, units }: AlertsPanelProps) {
         </form>
 
         <div className="rounded-3xl border border-[var(--border)] bg-[var(--surface)] p-6 shadow-xs">
-          <h3 className="text-base font-semibold">{t("alerts.rulesTitle")}</h3>
-
           {rulesQuery.isLoading ? (
-            <div className="mt-4 flex items-center gap-2 text-sm text-[var(--ink-muted)]">
+            <div className="flex items-center gap-2 text-sm text-[var(--ink-muted)]">
               <Loader2 className="h-4 w-4 animate-spin" />
               <span>…</span>
             </div>
-          ) : rules.length === 0 ? (
-            <p className="mt-3 text-sm text-[var(--ink-muted)]">{t("alerts.emptyRules")}</p>
           ) : (
-            <ul className="mt-4 divide-y divide-[var(--border)]">
-              {rules.map((r) => (
-                <li
-                  key={r.id}
-                  className="flex items-center justify-between gap-3 py-3 first:pt-0 last:pb-0"
-                >
-                  <div className="min-w-0">
-                    <div className="flex items-center gap-2">
-                      <span className="truncate text-sm font-semibold">{r.locationName}</span>
-                      <span className="rounded-md bg-[var(--surface-muted)] px-2 py-0.5 text-xs font-medium text-[var(--ink-muted)]">
-                        {ALERT_TYPE_LABELS[r.type][lang]}
-                      </span>
-                    </div>
-                    <p className="mt-0.5 text-xs tabular-nums text-[var(--ink-muted)]">
-                      {formatRuleSummary(r)}
-                    </p>
-                  </div>
-
-                  <div className="flex items-center gap-2 shrink-0">
-                    <button
-                      type="button"
-                      role="switch"
-                      aria-checked={r.enabled}
-                      onClick={() =>
-                        toggleRuleMutation.mutate({ id: r.id, enabled: !r.enabled })
-                      }
-                      className={`relative h-6 w-10 rounded-full transition-colors ${
-                        r.enabled ? "bg-emerald-500" : "bg-slate-300 dark:bg-slate-700"
-                      }`}
-                    >
-                      <span
-                        className={`block h-4 w-4 rounded-full bg-white transition-transform ${
-                          r.enabled ? "translate-x-5" : "translate-x-1"
-                        }`}
+            <div className="flex flex-col gap-6">
+              <div>
+                <h3 className="text-base font-semibold">{t("alerts.sharedTitle")}</h3>
+                {sharedRules.length === 0 ? (
+                  <p className="mt-2 text-sm text-[var(--ink-muted)]">{t("alerts.emptyShared")}</p>
+                ) : (
+                  <ul className="mt-3 divide-y divide-[var(--border)]">
+                    {sharedRules.map((r) => (
+                      <RuleRow
+                        key={r.id}
+                        rule={r}
+                        lang={lang}
+                        summary={formatRuleSummary(r)}
+                        sharedLabel={t("alerts.sharedBadge")}
+                        deleteLabel={t("alerts.deleteRule")}
+                        onToggle={() =>
+                          toggleRuleMutation.mutate({ id: r.id, enabled: !r.enabled })
+                        }
+                        onDelete={() => deleteRuleMutation.mutate(r.id)}
                       />
-                    </button>
+                    ))}
+                  </ul>
+                )}
+              </div>
 
-                    <button
-                      type="button"
-                      onClick={() => deleteRuleMutation.mutate(r.id)}
-                      title={t("alerts.deleteRule")}
-                      aria-label={t("alerts.deleteRule")}
-                      className="rounded-lg p-1.5 text-[var(--ink-muted)] hover:bg-[var(--surface-muted)] hover:text-rose-600"
-                    >
-                      <Trash2 className="h-4 w-4" />
-                    </button>
-                  </div>
-                </li>
-              ))}
-            </ul>
+              <div className="border-t border-[var(--border)] pt-5">
+                <h3 className="text-base font-semibold">{t("alerts.personalTitle")}</h3>
+                {personalRules.length === 0 ? (
+                  <p className="mt-2 text-sm text-[var(--ink-muted)]">{t("alerts.emptyPersonal")}</p>
+                ) : (
+                  <ul className="mt-3 divide-y divide-[var(--border)]">
+                    {personalRules.map((r) => (
+                      <RuleRow
+                        key={r.id}
+                        rule={r}
+                        lang={lang}
+                        summary={formatRuleSummary(r)}
+                        sharedLabel={t("alerts.sharedBadge")}
+                        deleteLabel={t("alerts.deleteRule")}
+                        onToggle={() =>
+                          toggleRuleMutation.mutate({ id: r.id, enabled: !r.enabled })
+                        }
+                        onDelete={() => deleteRuleMutation.mutate(r.id)}
+                      />
+                    ))}
+                  </ul>
+                )}
+              </div>
+            </div>
           )}
         </div>
       </section>
     </div>
+  );
+}
+
+function RuleRow({
+  rule,
+  lang,
+  summary,
+  sharedLabel,
+  deleteLabel,
+  onToggle,
+  onDelete,
+}: {
+  rule: AlertRuleDTO;
+  lang: ReturnType<typeof normalizeLang>;
+  summary: string;
+  sharedLabel: string;
+  deleteLabel: string;
+  onToggle: () => void;
+  onDelete: () => void;
+}) {
+  return (
+    <li className="flex items-center justify-between gap-3 py-3 first:pt-0 last:pb-0">
+      <div className="min-w-0">
+        <div className="flex flex-wrap items-center gap-2">
+          <span className="truncate text-sm font-semibold">{rule.locationName}</span>
+          <span className="rounded-md bg-[var(--surface-muted)] px-2 py-0.5 text-xs font-medium text-[var(--ink-muted)]">
+            {ALERT_TYPE_LABELS[rule.type][lang]}
+          </span>
+          {rule.isShared && (
+            <span className="rounded-md bg-[var(--accent)]/14 px-2 py-0.5 text-[11px] font-semibold text-[var(--accent)]">
+              {sharedLabel}
+            </span>
+          )}
+        </div>
+        <p className="mt-0.5 text-xs tabular-nums text-[var(--ink-muted)]">{summary}</p>
+      </div>
+
+      <div className="flex shrink-0 items-center gap-2">
+        <button
+          type="button"
+          role="switch"
+          aria-checked={rule.enabled}
+          onClick={onToggle}
+          className={`relative h-6 w-10 rounded-full transition-colors ${
+            rule.enabled ? "bg-emerald-500" : "bg-slate-300 dark:bg-slate-700"
+          }`}
+        >
+          <span
+            className={`block h-4 w-4 rounded-full bg-white transition-transform ${
+              rule.enabled ? "translate-x-5" : "translate-x-1"
+            }`}
+          />
+        </button>
+
+        {rule.isOwner && (
+          <button
+            type="button"
+            onClick={onDelete}
+            title={deleteLabel}
+            aria-label={deleteLabel}
+            className="rounded-lg p-1.5 text-[var(--ink-muted)] hover:bg-[var(--surface-muted)] hover:text-rose-600"
+          >
+            <Trash2 className="h-4 w-4" />
+          </button>
+        )}
+      </div>
+    </li>
   );
 }

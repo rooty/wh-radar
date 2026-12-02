@@ -313,16 +313,20 @@ export async function runScheduledAlerts(
 
   const rows = await env.DB.prepare(
     `SELECT
-       a.id, a.user_id, a.location_id, a.type, a.threshold, a.lead_hours,
-       a.send_at, a.quiet_from, a.quiet_to,
+       a.id, t.user_id, a.location_id, a.type, a.threshold, a.lead_hours,
+       a.send_at, a.quiet_from, a.quiet_to, a.is_shared,
        l.name as loc_name, l.lat, l.lon,
        u.lang, u.units,
        t.chat_id
      FROM alert_rules a
      JOIN locations l ON l.id = a.location_id
-     JOIN users u ON u.id = a.user_id
-     JOIN telegram_links t ON t.user_id = a.user_id
-     WHERE a.enabled = 1 AND t.blocked = 0`,
+     JOIN telegram_links t ON (
+       (a.is_shared = 0 AND t.user_id = a.user_id)
+       OR (a.is_shared = 1)
+     )
+     JOIN users u ON u.id = t.user_id
+     LEFT JOIN shared_alert_mutes m ON m.rule_id = a.id AND m.user_id = t.user_id
+     WHERE a.enabled = 1 AND t.blocked = 0 AND m.rule_id IS NULL`,
   ).all<{
     id: number;
     user_id: string;
@@ -333,6 +337,7 @@ export async function runScheduledAlerts(
     send_at: string | null;
     quiet_from: string | null;
     quiet_to: string | null;
+    is_shared: number;
     loc_name: string;
     lat: number;
     lon: number;
@@ -409,11 +414,13 @@ export async function runScheduledAlerts(
     );
     if (!triggered) continue;
 
+    const dedupKey = r.is_shared === 1 ? `${triggered.eventKey}:c${r.chat_id}` : triggered.eventKey;
+
     // Проверяем дедупликацию в alert_log
     const alreadySent = await env.DB.prepare(
       "SELECT 1 FROM alert_log WHERE rule_id = ? AND event_key = ?",
     )
-      .bind(triggered.ruleId, triggered.eventKey)
+      .bind(triggered.ruleId, dedupKey)
       .first();
     if (alreadySent) continue;
 
@@ -426,7 +433,7 @@ export async function runScheduledAlerts(
       forecast,
       items: [],
     };
-    existing.items.push(triggered);
+    existing.items.push({ ...triggered, eventKey: dedupKey });
     grouped.set(groupKey, existing);
   }
 
