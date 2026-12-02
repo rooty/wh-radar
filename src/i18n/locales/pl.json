@@ -115,5 +115,50 @@
     "moderate": "Umiarkowane",
     "heavy": "Silne",
     "storm": "Burza / grad"
+  },
+  "summary": {
+    "title": "Podsumowanie dnia",
+    "aiBadge": "AI",
+    "autoBadge": "Auto"
+  },
+  "nowcast": {
+    "title": "Opady na 2 godziny (co 15 min)",
+    "dry": "Brak opadów w ciągu najbliższych 2 godzin",
+    "rainAt": "Opady spodziewane około {{time}}"
+  },
+  "pollen": {
+    "title": "Pyłki i alergeny",
+    "alder": "Olcha",
+    "birch": "Brzoza",
+    "grass": "Trawy",
+    "mugwort": "Bylica",
+    "ragweed": "Ambrozja",
+    "unit": "ziar/m³",
+    "low": "Niski",
+    "moderate": "Umiarkowany",
+    "high": "Wysoki"
+  },
+  "garden": {
+    "title": "Ogród i działka",
+    "frostAlert": "Ryzyko przymrozku przy gruncie",
+    "frostOk": "Bez przymrozków",
+    "soil0": "Gleba (0 cm)",
+    "soil6": "Gleba (6 cm)",
+    "moisture": "Wilgotność gleby",
+    "evap": "Parowanie (24h)",
+    "precip48": "Opady (48h)",
+    "waterTip": "Zalecane podlewanie: sucho i parowanie",
+    "noWaterTip": "Podlewanie nie jest potrzebne"
+  },
+  "compare": {
+    "button": "Porównaj",
+    "title": "Porównanie miast",
+    "close": "Zamknij",
+    "city": "Miasto",
+    "temp": "Temp.",
+    "feels": "Odczuw.",
+    "wind": "Wiatr",
+    "precip": "Opady",
+    "aqi": "AQI"
   }
 }

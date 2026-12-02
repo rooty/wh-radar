@@ -301,4 +301,48 @@ describe("alert evaluation and cron", () => {
     expect(ok.status).toBe(200);
     expect(await ok.json()).toEqual({ ok: true, checked: 0, sent: 0 });
   });
+
+  it("evaluates pollen alerts and 15-min nowcast precipitation", () => {
+    const nowMs = Date.UTC(2026, 11, 2, 7, 5, 0);
+    const forecastWithPollenAndNowcast: ForecastData = {
+      ...BASE_FORECAST,
+      minutely15: [{ time: "2026-12-02T08:15", precipitation: 0.4, weatherCode: 61 }],
+      airQuality: {
+        europeanAqi: 30,
+        usAqi: 40,
+        pm25: 10,
+        pm10: 15,
+        pollen: { alder: 10, birch: 85, grass: 12, mugwort: 0, ragweed: 0, maxPollen: 85 },
+      },
+    };
+    const baseRule = {
+      id: 9,
+      userId: "u1",
+      chatId: 100,
+      lang: "ru" as const,
+      units: "metric" as const,
+      locationId: 1,
+      locationName: "Варшава",
+      lat: 52.23,
+      lon: 21.01,
+      leadHours: 3,
+      sendAt: null,
+      quietFrom: null,
+      quietTo: null,
+    };
+
+    const nowcastPrecip = evaluateAlertRule(
+      { ...baseRule, type: "precip", threshold: 60 },
+      forecastWithPollenAndNowcast,
+      nowMs,
+    );
+    expect(nowcastPrecip?.line).toContain("08:15");
+
+    const pollen = evaluateAlertRule(
+      { ...baseRule, type: "pollen", threshold: 50 },
+      forecastWithPollenAndNowcast,
+      nowMs,
+    );
+    expect(pollen?.line).toContain("85");
+  });
 });

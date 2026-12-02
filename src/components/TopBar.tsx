@@ -1,7 +1,9 @@
-import { Monitor, Moon, Radio, Sun, X } from "lucide-react";
+import { useQueries } from "@tanstack/react-query";
+import { Columns2, Monitor, Moon, Radio, Sun, X } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { SUPPORTED_LANGS, normalizeLang } from "../../shared/i18n";
-import type { Units } from "../../shared/weather";
+import { formatTemp } from "../../shared/units";
+import type { ForecastData, Units } from "../../shared/weather";
 import type { SavedLocation, ThemeMode, TimeFormat } from "../types/preferences";
 import { SearchBar } from "./SearchBar";
 
@@ -23,6 +25,7 @@ interface TopBarProps {
   onChangeUnits: (units: Units) => void;
   onChangeTheme: (theme: ThemeMode) => void;
   onChangeTimeFormat: (fmt: TimeFormat) => void;
+  onOpenCompare: () => void;
 }
 
 export function TopBar({
@@ -36,8 +39,21 @@ export function TopBar({
   onChangeUnits,
   onChangeTheme,
   onChangeTimeFormat,
+  onOpenCompare,
 }: TopBarProps) {
   const { t, i18n } = useTranslation();
+
+  const previewQueries = useQueries({
+    queries: savedLocations.map((loc) => ({
+      queryKey: ["forecast", Math.round(loc.lat * 100) / 100, Math.round(loc.lon * 100) / 100],
+      staleTime: 10 * 60 * 1000,
+      queryFn: async () => {
+        const res = await fetch(`/api/forecast?lat=${loc.lat}&lon=${loc.lon}`);
+        if (!res.ok) throw new Error("Forecast error");
+        return (await res.json()) as ForecastData;
+      },
+    })),
+  });
 
   const cycleTheme = () => {
     const order: ThemeMode[] = ["auto", "light", "dark"];
@@ -122,11 +138,12 @@ export function TopBar({
             aria-label={t("locations.saved")}
             className="no-scrollbar flex items-center gap-1.5 overflow-x-auto pb-0.5"
           >
-            {savedLocations.map((loc) => {
+            {savedLocations.map((loc, idx) => {
               const active =
                 loc.id === activeLocation.id ||
                 (Math.abs(loc.lat - activeLocation.lat) < 0.02 &&
                   Math.abs(loc.lon - activeLocation.lon) < 0.02);
+              const previewTemp = previewQueries[idx]?.data?.current.temperature;
               return (
                 <div
                   key={loc.id}
@@ -139,9 +156,14 @@ export function TopBar({
                   <button
                     type="button"
                     onClick={() => onSelectLocation(loc)}
-                    className="px-2.5 py-1 text-left"
+                    className="inline-flex items-center gap-1.5 px-2.5 py-1 text-left"
                   >
-                    {loc.name}
+                    <span>{loc.name}</span>
+                    {previewTemp !== undefined && (
+                      <span className="tabular-nums opacity-75">
+                        {formatTemp(previewTemp, units, false)}
+                      </span>
+                    )}
                   </button>
                   {savedLocations.length > 1 && (
                     <button
@@ -156,6 +178,17 @@ export function TopBar({
                 </div>
               );
             })}
+
+            {savedLocations.length >= 2 && (
+              <button
+                type="button"
+                onClick={onOpenCompare}
+                className="inline-flex shrink-0 items-center gap-1 rounded-lg border border-dashed border-[var(--border)] px-2.5 py-1 text-xs font-medium text-[var(--ink-muted)] transition-colors hover:border-[var(--accent)] hover:text-[var(--ink)]"
+              >
+                <Columns2 className="h-3.5 w-3.5" aria-hidden="true" />
+                <span>{t("compare.button")}</span>
+              </button>
+            )}
           </nav>
         )}
       </div>

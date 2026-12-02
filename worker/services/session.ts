@@ -82,3 +82,68 @@ export function verifyWebhookSecret(provided: string | undefined, expected: stri
   if (!provided) return false;
   return timingSafeEqual(provided, expected);
 }
+
+export interface TelegramWebAppUser {
+  id: number;
+  username?: string;
+  language_code?: string;
+}
+
+export async function verifyTelegramWebAppInitData(
+  initData: string,
+  botToken: string,
+  nowSec = Math.floor(Date.now() / 1000),
+): Promise<TelegramWebAppUser | null> {
+  const params = new URLSearchParams(initData);
+  const hash = params.get("hash");
+  if (!hash) return null;
+
+  const authDate = Number(params.get("auth_date") ?? 0);
+  if (!Number.isFinite(authDate) || nowSec - authDate > 86400 || authDate - nowSec > 300) {
+    return null;
+  }
+
+  params.delete("hash");
+  const entries = Array.from(params.entries()).sort(([a], [b]) => a.localeCompare(b));
+  const dataCheckString = entries.map(([k, v]) => `${k}=${v}`).join("\n");
+
+  const enc = new TextEncoder();
+  const webAppKey = await crypto.subtle.importKey(
+    "raw",
+    enc.encode("WebAppData"),
+    { name: "HMAC", hash: "SHA-256" },
+    false,
+    ["sign"],
+  );
+  const secretBytes = await crypto.subtle.sign("HMAC", webAppKey, enc.encode(botToken));
+
+  const checkKey = await crypto.subtle.importKey(
+    "raw",
+    secretBytes,
+    { name: "HMAC", hash: "SHA-256" },
+    false,
+    ["sign"],
+  );
+  const sigBytes = await crypto.subtle.sign("HMAC", checkKey, enc.encode(dataCheckString));
+  const expectedHex = Array.from(new Uint8Array(sigBytes), (b) =>
+    b.toString(16).padStart(2, "0"),
+  ).join("");
+
+  if (!timingSafeEqual(expectedHex, hash.toLowerCase())) {
+    return null;
+  }
+
+  const rawUser = params.get("user");
+  if (!rawUser) return null;
+  try {
+    const parsed = JSON.parse(rawUser) as { id?: unknown; username?: unknown; language_code?: unknown };
+    if (typeof parsed.id !== "number") return null;
+    return {
+      id: parsed.id,
+      username: typeof parsed.username === "string" ? parsed.username : undefined,
+      language_code: typeof parsed.language_code === "string" ? parsed.language_code : undefined,
+    };
+  } catch {
+    return null;
+  }
+}

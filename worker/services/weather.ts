@@ -1,4 +1,10 @@
-import type { AirQuality, ForecastData } from "../../shared/weather";
+import type {
+  AirQuality,
+  ForecastData,
+  GardenMetrics,
+  Minutely15Point,
+  PollenData,
+} from "../../shared/weather";
 import { getDefaultCache, readJsonCache, writeJsonCache, type CacheAdapter } from "./cache";
 
 const OPEN_METEO_FORECAST_URL = "https://api.open-meteo.com/v1/forecast";
@@ -37,6 +43,15 @@ export interface OpenMeteoForecastRaw {
     wind_gusts_10m: number[];
     uv_index: (number | null)[];
     is_day: number[];
+    soil_temperature_0cm?: (number | null)[];
+    soil_temperature_6cm?: (number | null)[];
+    soil_moisture_0_to_1cm?: (number | null)[];
+    et0_fao_evapotranspiration?: (number | null)[];
+  };
+  minutely_15?: {
+    time: string[];
+    precipitation: (number | null)[];
+    weather_code: (number | null)[];
   };
   daily: {
     time: string[];
@@ -61,6 +76,11 @@ export interface OpenMeteoAirQualityRaw {
     us_aqi?: number | null;
     pm2_5?: number | null;
     pm10?: number | null;
+    alder_pollen?: number | null;
+    birch_pollen?: number | null;
+    grass_pollen?: number | null;
+    mugwort_pollen?: number | null;
+    ragweed_pollen?: number | null;
   };
 }
 
@@ -134,11 +154,76 @@ export function mapOpenMeteoForecast(
 
   let airQuality: AirQuality | null = null;
   if (airQualityRaw?.current) {
+    const aq = airQualityRaw.current;
+    const pollenValues = [
+      aq.alder_pollen,
+      aq.birch_pollen,
+      aq.grass_pollen,
+      aq.mugwort_pollen,
+      aq.ragweed_pollen,
+    ].filter((v): v is number => typeof v === "number" && Number.isFinite(v));
+
+    const pollen: PollenData | null =
+      pollenValues.length > 0
+        ? {
+            alder: aq.alder_pollen ?? null,
+            birch: aq.birch_pollen ?? null,
+            grass: aq.grass_pollen ?? null,
+            mugwort: aq.mugwort_pollen ?? null,
+            ragweed: aq.ragweed_pollen ?? null,
+            maxPollen: Math.max(...pollenValues),
+          }
+        : null;
+
     airQuality = {
-      europeanAqi: airQualityRaw.current.european_aqi ?? null,
-      usAqi: airQualityRaw.current.us_aqi ?? null,
-      pm25: airQualityRaw.current.pm2_5 ?? null,
-      pm10: airQualityRaw.current.pm10 ?? null,
+      europeanAqi: aq.european_aqi ?? null,
+      usAqi: aq.us_aqi ?? null,
+      pm25: aq.pm2_5 ?? null,
+      pm10: aq.pm10 ?? null,
+      pollen,
+    };
+  }
+
+  const minutely15: Minutely15Point[] = (raw.minutely_15?.time ?? []).map((time, i) => ({
+    time,
+    precipitation: raw.minutely_15?.precipitation?.[i] ?? 0,
+    weatherCode: raw.minutely_15?.weather_code?.[i] ?? 0,
+  }));
+
+  let garden: GardenMetrics | null = null;
+  const soil0List = raw.hourly.soil_temperature_0cm;
+  const soil6List = raw.hourly.soil_temperature_6cm;
+  const moistList = raw.hourly.soil_moisture_0_to_1cm;
+  const et0List = raw.hourly.et0_fao_evapotranspiration;
+
+  if (soil0List || soil6List || moistList || et0List) {
+    const next24Soil0 = (soil0List ?? [])
+      .slice(0, 24)
+      .filter((v): v is number => typeof v === "number" && Number.isFinite(v));
+    const next24Et0 = (et0List ?? [])
+      .slice(0, 24)
+      .filter((v): v is number => typeof v === "number" && Number.isFinite(v));
+    const next24AirMin =
+      hourly.length > 0 ? Math.min(...hourly.slice(0, 24).map((h) => h.temperature)) : 99;
+    const soilTemp0cm = soil0List?.[0] ?? null;
+    const soilTemp6cm = soil6List?.[0] ?? null;
+    const soilTempMin24h = next24Soil0.length > 0 ? Math.min(...next24Soil0) : null;
+    const rawMoist = moistList?.[0] ?? null;
+    const soilMoisturePct =
+      rawMoist !== null && Number.isFinite(rawMoist) ? Math.round(rawMoist * 100) : null;
+    const evapotranspiration24h =
+      next24Et0.length > 0 ? Math.round(next24Et0.reduce((a, b) => a + b, 0) * 10) / 10 : null;
+    const precipNext48h =
+      Math.round(hourly.slice(0, 48).reduce((sum, h) => sum + h.precipitation, 0) * 10) / 10;
+
+    garden = {
+      soilTemp0cm,
+      soilTemp6cm,
+      soilTempMin24h,
+      soilMoisturePct,
+      evapotranspiration24h,
+      precipNext48h,
+      frostRisk: (soilTempMin24h !== null && soilTempMin24h <= 1) || next24AirMin <= 2,
     };
   }
 
@@ -166,9 +251,11 @@ export function mapOpenMeteoForecast(
       isDay: raw.current.is_day === 1,
       weatherCode: raw.current.weather_code,
     },
+    minutely15,
     hourly,
     daily,
     airQuality,
+    garden,
   };
 }
 
@@ -193,7 +280,7 @@ export async function fetchForecast(
 
   const rLat = roundCoord(lat, cacheCoordDecimals);
   const rLon = roundCoord(lon, cacheCoordDecimals);
-  const cacheKey = `https://cache.wh-radar.internal/v1/forecast?lat=${rLat}&lon=${rLon}&aq=${includeAirQuality ? 1 : 0}`;
+  const cacheKey = `https://cache.wh-radar.internal/v2/forecast?lat=${rLat}&lon=${rLon}&aq=${includeAirQuality ? 1 : 0}`;
 
   const cachedData = await readJsonCache<ForecastData>(cache, cacheKey);
   if (cachedData) {
@@ -206,6 +293,7 @@ export async function fetchForecast(
   forecastUrl.searchParams.set("timezone", "auto");
   forecastUrl.searchParams.set("forecast_days", "14");
   forecastUrl.searchParams.set("forecast_hours", "48");
+  forecastUrl.searchParams.set("forecast_minutely_15", "8");
   forecastUrl.searchParams.set("wind_speed_unit", "ms");
   forecastUrl.searchParams.set("precipitation_unit", "mm");
   forecastUrl.searchParams.set("temperature_unit", "celsius");
@@ -225,6 +313,7 @@ export async function fetchForecast(
       "wind_direction_10m",
     ].join(","),
   );
+  forecastUrl.searchParams.set("minutely_15", "precipitation,weather_code");
   forecastUrl.searchParams.set(
     "hourly",
     [
@@ -238,6 +327,10 @@ export async function fetchForecast(
       "wind_gusts_10m",
       "uv_index",
       "is_day",
+      "soil_temperature_0cm",
+      "soil_temperature_6cm",
+      "soil_moisture_0_to_1cm",
+      "et0_fao_evapotranspiration",
     ].join(","),
   );
   forecastUrl.searchParams.set(
@@ -264,7 +357,10 @@ export async function fetchForecast(
           const aqUrl = new URL(OPEN_METEO_AIR_QUALITY_URL);
           aqUrl.searchParams.set("latitude", String(rLat));
           aqUrl.searchParams.set("longitude", String(rLon));
-          aqUrl.searchParams.set("current", "european_aqi,us_aqi,pm2_5,pm10");
+          aqUrl.searchParams.set(
+            "current",
+            "european_aqi,us_aqi,pm2_5,pm10,alder_pollen,birch_pollen,grass_pollen,mugwort_pollen,ragweed_pollen",
+          );
           const res = await fetchImpl(aqUrl.toString());
           if (!res.ok) return null;
           return (await res.json()) as OpenMeteoAirQualityRaw;

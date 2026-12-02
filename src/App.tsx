@@ -3,9 +3,13 @@ import { AlertTriangle, Bell, CloudRain, Loader2, RefreshCw } from "lucide-react
 import { lazy, Suspense, useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { normalizeLang } from "../shared/i18n";
+import { CompareModal } from "./components/CompareModal";
 import { CurrentWeatherCard } from "./components/CurrentWeatherCard";
 import { DailyForecast } from "./components/DailyForecast";
+import { DailySummaryCard } from "./components/DailySummaryCard";
+import { EnvironmentAndGarden } from "./components/EnvironmentAndGarden";
 import { HourlyForecast } from "./components/HourlyForecast";
+import { NowcastStrip } from "./components/NowcastStrip";
 import { TopBar } from "./components/TopBar";
 import { usePreferences } from "./hooks/usePreferences";
 import { useForecastQuery } from "./hooks/useWeatherQueries";
@@ -15,12 +19,26 @@ const AlertsPanel = lazy(() =>
   import("./components/AlertsPanel").then((m) => ({ default: m.AlertsPanel })),
 );
 
+declare global {
+  interface Window {
+    Telegram?: {
+      WebApp?: {
+        initData?: string;
+        colorScheme?: "light" | "dark";
+        ready: () => void;
+        expand: () => void;
+      };
+    };
+  }
+}
+
 type ActiveTab = "forecast" | "radar" | "alerts";
 
 export default function App() {
   const { t, i18n } = useTranslation();
   const queryClient = useQueryClient();
   const [tab, setTab] = useState<ActiveTab>("forecast");
+  const [compareOpen, setCompareOpen] = useState(false);
 
   const {
     prefs,
@@ -29,12 +47,56 @@ export default function App() {
     setTimeFormat,
     selectLocation,
     toggleSavedLocation,
+    mergeRemoteLocations,
     isLocationSaved,
   } = usePreferences();
 
   const { activeLocation, savedLocations, units, theme, timeFormat } = prefs;
   const lang = normalizeLang(i18n.resolvedLanguage);
   const forecastQuery = useForecastQuery(activeLocation.lat, activeLocation.lon);
+
+  // Инициализация Telegram Mini App и авто-вход по initData
+  useEffect(() => {
+    const wa = window.Telegram?.WebApp;
+    if (!wa) return;
+    wa.ready();
+    wa.expand();
+    if (wa.colorScheme && prefs.theme === "auto") {
+      document.documentElement.classList.toggle("dark", wa.colorScheme === "dark");
+    }
+    if (wa.initData) {
+      void fetch("/api/auth/telegram-webapp", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ initData: wa.initData }),
+      })
+        .then((res) => {
+          if (res.ok) {
+            void queryClient.invalidateQueries({ queryKey: ["me"] });
+            void queryClient.invalidateQueries({ queryKey: ["alerts"] });
+          }
+        })
+        .catch(() => {});
+    }
+  }, [prefs.theme, queryClient]);
+
+  // Загрузка сохранённых мест с сервера (D1)
+  useEffect(() => {
+    void fetch("/api/me")
+      .then((res) => (res.ok ? res.json() : null))
+      .then(
+        (
+          data: {
+            locations?: Array<{ id: number; name: string; lat: number; lon: number }>;
+          } | null,
+        ) => {
+          if (data?.locations) {
+            mergeRemoteLocations(data.locations);
+          }
+        },
+      )
+      .catch(() => {});
+  }, [mergeRemoteLocations]);
 
   // Восстановление сессии по одноразовой ссылке из Telegram (/site)
   useEffect(() => {
@@ -86,10 +148,10 @@ export default function App() {
         onChangeUnits={setUnits}
         onChangeTheme={setTheme}
         onChangeTimeFormat={setTimeFormat}
+        onOpenCompare={() => setCompareOpen(true)}
       />
 
       <main className="mx-auto max-w-6xl px-4 py-6 sm:px-6">
-        {/* Навигация разделов */}
         <div className="mb-5 flex items-center gap-2">
           <TabButton
             active={tab === "forecast"}
@@ -130,6 +192,7 @@ export default function App() {
             ) : (
               <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
                 <div className="flex flex-col gap-6 lg:col-span-8">
+                  <DailySummaryCard location={activeLocation} units={units} />
                   <CurrentWeatherCard
                     location={activeLocation}
                     forecast={forecastQuery.data}
@@ -140,10 +203,20 @@ export default function App() {
                     onToggleSave={() => toggleSavedLocation(activeLocation)}
                     onRefresh={() => void forecastQuery.refetch()}
                   />
+                  <NowcastStrip
+                    minutely15={forecastQuery.data.minutely15}
+                    units={units}
+                    timeFormat={timeFormat}
+                  />
                   <HourlyForecast
                     hourly={forecastQuery.data.hourly}
                     units={units}
                     timeFormat={timeFormat}
+                  />
+                  <EnvironmentAndGarden
+                    airQuality={forecastQuery.data.airQuality}
+                    garden={forecastQuery.data.garden}
+                    units={units}
                   />
                 </div>
 
@@ -171,6 +244,14 @@ export default function App() {
           </Suspense>
         )}
       </main>
+
+      <CompareModal
+        open={compareOpen}
+        locations={savedLocations}
+        units={units}
+        onSelectLocation={selectLocation}
+        onClose={() => setCompareOpen(false)}
+      />
     </div>
   );
 }

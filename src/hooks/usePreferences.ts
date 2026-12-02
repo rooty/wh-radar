@@ -93,15 +93,63 @@ export function usePreferences() {
 
   const toggleSavedLocation = useCallback((loc: SavedLocation) => {
     setPrefs((prev) => {
-      const exists = prev.savedLocations.some((item) => sameLocation(item, loc));
-      if (exists) {
+      const existing = prev.savedLocations.find((item) => sameLocation(item, loc));
+      if (existing) {
         const nextSaved = prev.savedLocations.filter((item) => !sameLocation(item, loc));
+        if (existing.dbId) {
+          void fetch(`/api/locations/${existing.dbId}`, { method: "DELETE" }).catch(() => {});
+        }
         return { ...prev, savedLocations: nextSaved };
       }
+
+      void fetch("/api/locations", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ name: loc.name, lat: loc.lat, lon: loc.lon }),
+      })
+        .then((r) => (r.ok ? r.json() : null))
+        .then((data: { location?: { id: number } } | null) => {
+          const dbId = data?.location?.id;
+          if (!dbId) return;
+          setPrefs((curr) => ({
+            ...curr,
+            savedLocations: curr.savedLocations.map((item) =>
+              sameLocation(item, loc) ? { ...item, dbId } : item,
+            ),
+          }));
+        })
+        .catch(() => {});
+
       const nextSaved = [loc, ...prev.savedLocations.slice(0, 9)];
       return { ...prev, savedLocations: nextSaved };
     });
   }, []);
+
+  const mergeRemoteLocations = useCallback(
+    (remote: Array<{ id: number; name: string; lat: number; lon: number }>) => {
+      if (remote.length === 0) return;
+      setPrefs((prev) => {
+        const merged = [...prev.savedLocations];
+        for (const r of remote) {
+          const candidate: SavedLocation = {
+            id: `db:${r.id}`,
+            dbId: r.id,
+            name: r.name,
+            lat: r.lat,
+            lon: r.lon,
+          };
+          const matchIdx = merged.findIndex((item) => sameLocation(item, candidate));
+          if (matchIdx >= 0) {
+            merged[matchIdx] = { ...merged[matchIdx]!, dbId: r.id };
+          } else {
+            merged.push(candidate);
+          }
+        }
+        return { ...prev, savedLocations: merged.slice(0, 10) };
+      });
+    },
+    [],
+  );
 
   const isLocationSaved = useCallback(
     (loc: SavedLocation) => prefs.savedLocations.some((item) => sameLocation(item, loc)),
@@ -115,6 +163,7 @@ export function usePreferences() {
     setTimeFormat,
     selectLocation,
     toggleSavedLocation,
+    mergeRemoteLocations,
     isLocationSaved,
   };
 }

@@ -115,5 +115,50 @@
     "moderate": "Moderate",
     "heavy": "Heavy",
     "storm": "Storm / hail"
+  },
+  "summary": {
+    "title": "Daily briefing",
+    "aiBadge": "AI",
+    "autoBadge": "Auto"
+  },
+  "nowcast": {
+    "title": "2-Hour Precipitation Nowcast (15-min)",
+    "dry": "No precipitation expected in the next 2 hours",
+    "rainAt": "Precipitation expected around {{time}}"
+  },
+  "pollen": {
+    "title": "Pollen & Allergens",
+    "alder": "Alder",
+    "birch": "Birch",
+    "grass": "Grass",
+    "mugwort": "Mugwort",
+    "ragweed": "Ragweed",
+    "unit": "gr/m³",
+    "low": "Low",
+    "moderate": "Moderate",
+    "high": "High"
+  },
+  "garden": {
+    "title": "Garden & Soil",
+    "frostAlert": "Ground frost risk",
+    "frostOk": "No frost expected",
+    "soil0": "Soil (0 cm)",
+    "soil6": "Soil (6 cm)",
+    "moisture": "Soil moisture",
+    "evap": "Evaporation (24h)",
+    "precip48": "Rain (48h)",
+    "waterTip": "Watering recommended: dry soil and evaporation",
+    "noWaterTip": "No watering needed"
+  },
+  "compare": {
+    "button": "Compare",
+    "title": "Compare Saved Cities",
+    "close": "Close",
+    "city": "City",
+    "temp": "Temp",
+    "feels": "Feels",
+    "wind": "Wind",
+    "precip": "Precip",
+    "aqi": "AQI"
   }
 }

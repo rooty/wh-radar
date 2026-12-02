@@ -38,6 +38,12 @@ export interface HourlyPoint {
   isDay: boolean;
 }
 
+export interface Minutely15Point {
+  time: string;
+  precipitation: number; // mm per 15 min
+  weatherCode: number;
+}
+
 export interface DailyPoint {
   date: string; // YYYY-MM-DD
   weatherCode: number;
@@ -54,20 +60,42 @@ export interface DailyPoint {
   uvIndexMax: number;
 }
 
+export interface PollenData {
+  alder: number | null;
+  birch: number | null;
+  grass: number | null;
+  mugwort: number | null;
+  ragweed: number | null;
+  maxPollen: number | null;
+}
+
 export interface AirQuality {
   europeanAqi: number | null;
   usAqi: number | null;
   pm25: number | null;
   pm10: number | null;
+  pollen?: PollenData | null;
+}
+
+export interface GardenMetrics {
+  soilTemp0cm: number | null;
+  soilTemp6cm: number | null;
+  soilTempMin24h: number | null;
+  soilMoisturePct: number | null; // 0..100 %
+  evapotranspiration24h: number | null; // mm
+  precipNext48h: number; // mm
+  frostRisk: boolean;
 }
 
 export interface ForecastData {
   location: ForecastLocation;
   fetchedAt: string;
   current: CurrentWeather;
+  minutely15?: Minutely15Point[];
   hourly: HourlyPoint[];
   daily: DailyPoint[];
   airQuality: AirQuality | null;
+  garden?: GardenMetrics | null;
 }
 
 export interface GeoLocationResult {

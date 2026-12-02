@@ -41,6 +41,15 @@ const FORECAST_FIXTURE: OpenMeteoForecastRaw = {
     wind_gusts_10m: [8.1, 9.4],
     uv_index: [null, 0],
     is_day: [0, 0],
+    soil_temperature_0cm: [0.5, 0.2],
+    soil_temperature_6cm: [2.1, 2.0],
+    soil_moisture_0_to_1cm: [0.34, 0.35],
+    et0_fao_evapotranspiration: [0.1, 0.2],
+  },
+  minutely_15: {
+    time: ["2026-12-02T19:15", "2026-12-02T19:30"],
+    precipitation: [0.2, 0.4],
+    weather_code: [61, 61],
   },
   daily: {
     time: ["2026-12-02"],
@@ -65,6 +74,8 @@ const AQ_FIXTURE: OpenMeteoAirQualityRaw = {
     us_aqi: 42,
     pm2_5: 10.4,
     pm10: 16.2,
+    birch_pollen: 18,
+    grass_pollen: 42,
   },
 };
 
@@ -112,7 +123,18 @@ describe("weather service", () => {
       usAqi: 42,
       pm25: 10.4,
       pm10: 16.2,
+      pollen: {
+        alder: null,
+        birch: 18,
+        grass: 42,
+        mugwort: null,
+        ragweed: null,
+        maxPollen: 42,
+      },
     });
+    expect(mapped.minutely15).toHaveLength(2);
+    expect(mapped.garden?.soilMoisturePct).toBe(34);
+    expect(mapped.garden?.frostRisk).toBe(true);
   });
 
   it("caches responses by rounded coordinates and degrades gracefully when AQ fails", async () => {

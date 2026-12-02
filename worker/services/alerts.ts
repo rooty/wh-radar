@@ -81,50 +81,60 @@ const ALERT_TEMPLATES: Record<
   {
     header: (city: string) => string;
     precip: (prob: number, mm: number, time: string) => string;
+    precipNowcast: (mm: number, time: string) => string;
     tempLow: (temp: string, time: string) => string;
     tempHigh: (temp: string, time: string) => string;
     wind: (speed: string, time: string) => string;
     storm: (time: string) => string;
+    pollen: (val: number) => string;
     dailySummary: (wmoEmoji: string, wmoLabel: string, min: string, max: string, precip: string) => string;
   }
 > = {
   ru: {
     header: (city) => `🔔 <b>${escapeHtml(city)}</b>`,
     precip: (prob, mm, t) => `☔ Ожидаются осадки около <b>${t}</b> (вероятность ${prob}%, ${mm} мм)`,
+    precipNowcast: (mm, t) => `🌧 Осадки начнутся в ближайшие минуты (около <b>${t}</b>, ${mm} мм/15м)`,
     tempLow: (temp, t) => `🥶 Похолодание до <b>${temp}</b> около <b>${t}</b>`,
     tempHigh: (temp, t) => `🥵 Жара до <b>${temp}</b> около <b>${t}</b>`,
     wind: (speed, t) => `💨 Порывы ветра до <b>${speed}</b> около <b>${t}</b>`,
     storm: (t) => `⛈ Возможна гроза около <b>${t}</b>`,
+    pollen: (val) => `🌿 Повышенный уровень пыльцы: <b>${val}</b> зёрен/м³`,
     dailySummary: (e, lbl, min, max, p) =>
       `🌅 Сводка на сегодня: ${e} ${escapeHtml(lbl)}, от ${min} до <b>${max}</b>, осадки ${p}`,
   },
   en: {
     header: (city) => `🔔 <b>${escapeHtml(city)}</b>`,
     precip: (prob, mm, t) => `☔ Precipitation expected around <b>${t}</b> (${prob}%, ${mm} mm)`,
+    precipNowcast: (mm, t) => `🌧 Precipitation starting soon (around <b>${t}</b>, ${mm} mm/15m)`,
     tempLow: (temp, t) => `🥶 Temperature dropping to <b>${temp}</b> around <b>${t}</b>`,
     tempHigh: (temp, t) => `🥵 Heat up to <b>${temp}</b> around <b>${t}</b>`,
     wind: (speed, t) => `💨 Wind gusts up to <b>${speed}</b> around <b>${t}</b>`,
     storm: (t) => `⛈ Thunderstorm possible around <b>${t}</b>`,
+    pollen: (val) => `🌿 Elevated pollen level: <b>${val}</b> grains/m³`,
     dailySummary: (e, lbl, min, max, p) =>
       `🌅 Today's forecast: ${e} ${escapeHtml(lbl)}, ${min} to <b>${max}</b>, precip ${p}`,
   },
   uk: {
     header: (city) => `🔔 <b>${escapeHtml(city)}</b>`,
     precip: (prob, mm, t) => `☔ Очікуються опади близько <b>${t}</b> (імовірність ${prob}%, ${mm} мм)`,
+    precipNowcast: (mm, t) => `🌧 Опади почнуться найближчим часом (близько <b>${t}</b>, ${mm} мм/15хв)`,
     tempLow: (temp, t) => `🥶 Похолодання до <b>${temp}</b> близько <b>${t}</b>`,
     tempHigh: (temp, t) => `🥵 Спека до <b>${temp}</b> близько <b>${t}</b>`,
     wind: (speed, t) => `💨 Пориви вітру до <b>${speed}</b> близько <b>${t}</b>`,
     storm: (t) => `⛈ Можлива гроза близько <b>${t}</b>`,
+    pollen: (val) => `🌿 Підвищений рівень пилку: <b>${val}</b> зерен/м³`,
     dailySummary: (e, lbl, min, max, p) =>
       `🌅 Зведення на сьогодні: ${e} ${escapeHtml(lbl)}, від ${min} до <b>${max}</b>, опади ${p}`,
   },
   pl: {
     header: (city) => `🔔 <b>${escapeHtml(city)}</b>`,
     precip: (prob, mm, t) => `☔ Oczekiwane opady około <b>${t}</b> (szansa ${prob}%, ${mm} mm)`,
+    precipNowcast: (mm, t) => `🌧 Opady wkrótce (około <b>${t}</b>, ${mm} mm/15m)`,
     tempLow: (temp, t) => `🥶 Ochłodzenie do <b>${temp}</b> około <b>${t}</b>`,
     tempHigh: (temp, t) => `🥵 Upał do <b>${temp}</b> około <b>${t}</b>`,
     wind: (speed, t) => `💨 Porywy wiatru do <b>${speed}</b> około <b>${t}</b>`,
     storm: (t) => `⛈ Możliwa burza około <b>${t}</b>`,
+    pollen: (val) => `🌿 Podwyższony poziom pyłków: <b>${val}</b> ziaren/m³`,
     dailySummary: (e, lbl, min, max, p) =>
       `🌅 Prognoza na dziś: ${e} ${escapeHtml(lbl)}, od ${min} do <b>${max}</b>, opady ${p}`,
   },
@@ -176,6 +186,18 @@ export function evaluateAlertRule(
   const eventKey = `${rule.type}:${localNow.date}:b${windowBucket}`;
 
   if (rule.type === "precip") {
+    const nowcastHit = (forecast.minutely15 ?? []).find(
+      (m) => m.time >= nowLocalKey && (m.precipitation >= 0.15 || isPrecipCode(m.weatherCode)),
+    );
+    if (nowcastHit && nowcastHit.precipitation >= 0.15) {
+      const time = nowcastHit.time.split("T")[1]?.slice(0, 5) ?? nowcastHit.time;
+      return {
+        ruleId: rule.id,
+        eventKey,
+        line: tmpl.precipNowcast(Math.round(nowcastHit.precipitation * 10) / 10, time),
+      };
+    }
+
     const hit = windowHours.find(
       (h) =>
         h.precipitationProbability >= threshold ||
@@ -243,6 +265,16 @@ export function evaluateAlertRule(
     };
   }
 
+  if (rule.type === "pollen") {
+    const maxPollen = forecast.airQuality?.pollen?.maxPollen;
+    if (maxPollen === null || maxPollen === undefined || maxPollen < threshold) return null;
+    return {
+      ruleId: rule.id,
+      eventKey: `pollen:${localNow.date}`,
+      line: tmpl.pollen(Math.round(maxPollen)),
+    };
+  }
+
   return null;
 }
 
@@ -288,13 +320,20 @@ export async function runScheduledAlerts(
   if (rows.results.length === 0) return { checked: 0, sent: 0 };
 
   // Группируем запросы к Open-Meteo по ячейке ~0.1° (~11 км)
+  const cellNeedsAq = new Map<string, boolean>();
+  for (const r of rows.results) {
+    const key = `${roundCoord(r.lat, 1)},${roundCoord(r.lon, 1)}`;
+    if (r.type === "pollen") cellNeedsAq.set(key, true);
+    else if (!cellNeedsAq.has(key)) cellNeedsAq.set(key, false);
+  }
+
   const cellForecasts = new Map<string, ForecastData>();
   for (const r of rows.results) {
     const key = `${roundCoord(r.lat, 1)},${roundCoord(r.lon, 1)}`;
     if (!cellForecasts.has(key)) {
       try {
         const { data } = await fetchForecast(r.lat, r.lon, {
-          includeAirQuality: false,
+          includeAirQuality: cellNeedsAq.get(key) ?? false,
           cacheCoordDecimals: 1,
           fetchImpl,
         });

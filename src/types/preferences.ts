@@ -5,6 +5,7 @@ export type TimeFormat = "24" | "12";
 
 export interface SavedLocation {
   id: string;
+  dbId?: number;
   name: string;
   country?: string;
   admin1?: string;

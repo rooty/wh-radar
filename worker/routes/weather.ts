@@ -2,6 +2,7 @@ import { Hono } from "hono";
 import { normalizeLang } from "../../shared/i18n";
 import type { Env } from "../env";
 import { reverseGeocode, searchCities } from "../services/geocode";
+import { generateDailySummary } from "../services/aiSummary";
 import { fetchRadarMetadata } from "../services/radar";
 import { fetchForecast, parseCoordinates, WeatherUpstreamError } from "../services/weather";
 
@@ -77,6 +78,32 @@ export function createWeatherRoutes(deps: WeatherRouteDeps = {}) {
     } catch (err) {
       if (err instanceof WeatherUpstreamError) {
         return c.json({ error: "radar_upstream_error", message: err.message }, 502);
+      }
+      throw err;
+    }
+  });
+
+  router.get("/summary", async (c) => {
+    const coords = parseCoordinates(c.req.query("lat"), c.req.query("lon"));
+    if (!coords) {
+      return c.json({ error: "invalid_coordinates" }, 400);
+    }
+    const lang = normalizeLang(c.req.query("lang"));
+    const units = c.req.query("units") === "imperial" ? "imperial" : "metric";
+    const name = (c.req.query("name") ?? `${coords.lat.toFixed(2)}, ${coords.lon.toFixed(2)}`).slice(0, 80);
+
+    try {
+      const { data: forecast } = await fetchForecast(coords.lat, coords.lon, {
+        fetchImpl: deps.fetchImpl,
+      });
+      const result = await generateDailySummary(forecast, name, lang, units, c.env, {
+        fetchImpl: deps.fetchImpl,
+      });
+      c.header("Cache-Control", "public, max-age=600");
+      return c.json(result);
+    } catch (err) {
+      if (err instanceof WeatherUpstreamError) {
+        return c.json({ error: "weather_upstream_error", message: err.message }, 502);
       }
       throw err;
     }

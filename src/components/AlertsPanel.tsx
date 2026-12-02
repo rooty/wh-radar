@@ -192,22 +192,26 @@ export function AlertsPanel({ activeLocation, units }: AlertsPanelProps) {
   const thresholdUnit =
     type === "precip"
       ? "%"
-      : type === "temp_low" || type === "temp_high"
-        ? units === "imperial"
-          ? "°F"
-          : "°C"
-        : type === "wind"
+      : type === "pollen"
+        ? t("pollen.unit")
+        : type === "temp_low" || type === "temp_high"
           ? units === "imperial"
-            ? "mph"
-            : lang === "en" || lang === "pl"
-              ? "m/s"
-              : "м/с"
-          : "";
+            ? "°F"
+            : "°C"
+          : type === "wind"
+            ? units === "imperial"
+              ? "mph"
+              : lang === "en" || lang === "pl"
+                ? "m/s"
+                : "м/с"
+            : "";
 
   const formatRuleSummary = (r: AlertRuleDTO): string => {
     const parts: string[] = [];
     if (r.type === "precip" && r.threshold !== null) {
       parts.push(`≥ ${Math.round(r.threshold)}%`);
+    } else if (r.type === "pollen" && r.threshold !== null) {
+      parts.push(`≥ ${Math.round(r.threshold)} ${t("pollen.unit")}`);
     } else if ((r.type === "temp_low" || r.type === "temp_high") && r.threshold !== null) {
       parts.push(`${r.type === "temp_low" ? "≤" : "≥"} ${formatTemp(r.threshold, units)}`);
     } else if (r.type === "wind" && r.threshold !== null) {

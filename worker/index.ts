@@ -45,11 +45,12 @@ export function createApp(deps: AppDeps = {}) {
     app.use("/geocode", readLimiter);
     app.use("/reverse-geocode", readLimiter);
     app.use("/radar", readLimiter);
+    app.use("/summary", readLimiter);
 
     app.use("/locations/*", writeLimiter);
     app.use("/alerts/*", writeLimiter);
     app.use("/telegram/link", writeLimiter);
-    app.use("/auth/restore", writeLimiter);
+    app.use("/auth/*", writeLimiter);
   }
 
   app.get("/health", async (c) => {

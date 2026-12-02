@@ -1,6 +1,8 @@
 import { BOT_COPY, formatBotNow, formatBotToday, formatBotWeek } from "../../shared/botI18n";
 import { normalizeLang, type Lang } from "../../shared/i18n";
+import { formatTemp, formatWind } from "../../shared/units";
 import type { Units } from "../../shared/weather";
+import { describeWmoCode } from "../../shared/wmo";
 import type { Env } from "../env";
 import {
   consumeLinkToken,
@@ -17,7 +19,8 @@ import { fetchForecast } from "./weather";
 
 export interface TelegramInlineButton {
   text: string;
-  callback_data: string;
+  callback_data?: string;
+  web_app?: { url: string };
 }
 
 export interface TelegramSendResult {
@@ -41,6 +44,11 @@ export interface TelegramUpdate {
     from: { id: number; username?: string; language_code?: string };
     message?: { message_id: number; chat: { id: number } };
     data?: string;
+  };
+  inline_query?: {
+    id: string;
+    from: { id: number; username?: string; language_code?: string };
+    query: string;
   };
 }
 
@@ -183,6 +191,71 @@ export async function handleTelegramUpdate(
   if (!token) return;
   const fetchImpl = deps.fetchImpl ?? fetch;
 
+  if (update.inline_query) {
+    const iq = update.inline_query;
+    const fallbackLang = normalizeLang(iq.from.language_code);
+    const user = await ensureTelegramUser(env.DB, iq.from.id, iq.from.username ?? null, fallbackLang);
+    const query = iq.query.trim();
+
+    let targets: Array<{ id: string; name: string; subtitle?: string; lat: number; lon: number }> = [];
+    if (query.length >= 2) {
+      const cities = await searchCities(query, user.lang, { count: 3, fetchImpl });
+      targets = cities.map((c) => ({
+        id: c.id,
+        name: c.name,
+        subtitle: [c.admin1, c.country].filter(Boolean).join(", "),
+        lat: c.lat,
+        lon: c.lon,
+      }));
+    } else {
+      const saved = await resolveDefaultLocation(env.DB, user.id);
+      if (saved) {
+        targets = [{ id: `loc:${saved.id}`, name: saved.name, lat: saved.lat, lon: saved.lon }];
+      }
+    }
+
+    const results = await Promise.all(
+      targets.map(async (t) => {
+        const { data: forecast } = await fetchForecast(t.lat, t.lon, {
+          includeAirQuality: false,
+          fetchImpl,
+        });
+        const wmo = describeWmoCode(forecast.current.weatherCode, user.lang, forecast.current.isDay);
+        const tempStr = formatTemp(forecast.current.temperature, user.units);
+        const title = `${wmo.emoji} ${t.name} · ${tempStr}`;
+        const descParts = [
+          wmo.label,
+          formatWind(forecast.current.windSpeed, user.units, user.lang),
+          t.subtitle,
+        ].filter(Boolean);
+        return {
+          type: "article",
+          id: t.id,
+          title,
+          description: descParts.join(" · "),
+          input_message_content: {
+            message_text: formatBotNow(t.name, forecast, user.lang, user.units),
+            parse_mode: "HTML",
+            disable_web_page_preview: true,
+          },
+        };
+      }),
+    );
+
+    await callTelegramApi(
+      token,
+      "answerInlineQuery",
+      {
+        inline_query_id: iq.id,
+        results,
+        cache_time: 120,
+        is_personal: true,
+      },
+      fetchImpl,
+    );
+    return;
+  }
+
   if (update.callback_query) {
     const cq = update.callback_query;
     const chatId = cq.message?.chat.id ?? cq.from.id;
@@ -297,6 +370,18 @@ export async function handleTelegramUpdate(
     }
   };
 
+  const appOrigin = (env.APP_ORIGIN || "").replace(/\/$/, "");
+  const miniAppButton = (lang: Lang): TelegramInlineButton[][] | undefined => {
+    if (!appOrigin.startsWith("https://")) return undefined;
+    const labels: Record<Lang, string> = {
+      ru: "📱 Открыть радар и прогноз",
+      en: "📱 Open radar & forecast",
+      uk: "📱 Відкрити радар і прогноз",
+      pl: "📱 Otwórz radar i prognozę",
+    };
+    return [[{ text: labels[lang], web_app: { url: appOrigin } }]];
+  };
+
   // Привязка аккаунта по /start <token>
   const text = (msg.text ?? "").trim();
   if (text.startsWith("/start")) {
@@ -310,7 +395,7 @@ export async function handleTelegramUpdate(
           .bind(linked.userId)
           .first<UserRow>();
         const lang = user?.lang ?? fallbackLang;
-        await sendReply(`${BOT_COPY[lang].linkedOk}\n\n${BOT_COPY[lang].welcome}`);
+        await sendReply(`${BOT_COPY[lang].linkedOk}\n\n${BOT_COPY[lang].welcome}`, miniAppButton(lang));
         return;
       }
       await sendReply(BOT_COPY[fallbackLang].linkExpired);
@@ -318,7 +403,7 @@ export async function handleTelegramUpdate(
     }
 
     const user = await ensureTelegramUser(env.DB, chatId, username, fallbackLang);
-    await sendReply(BOT_COPY[user.lang].welcome);
+    await sendReply(BOT_COPY[user.lang].welcome, miniAppButton(user.lang));
     return;
   }
 

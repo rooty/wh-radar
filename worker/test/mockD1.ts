@@ -1,12 +1,17 @@
-import { readFileSync } from "node:fs";
+import { readdirSync, readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 
 export function createTestD1(): D1Database {
   const sqlite = new DatabaseSync(":memory:");
   sqlite.exec("PRAGMA foreign_keys = ON;");
-  const migrationSql = readFileSync(resolve(process.cwd(), "migrations/0001_init.sql"), "utf8");
-  sqlite.exec(migrationSql);
+  const migrationsDir = resolve(process.cwd(), "migrations");
+  const files = readdirSync(migrationsDir)
+    .filter((f) => f.endsWith(".sql"))
+    .sort();
+  for (const file of files) {
+    sqlite.exec(readFileSync(resolve(migrationsDir, file), "utf8"));
+  }
 
   const makeStmt = (sql: string, bound: unknown[] = []) => {
     const stmtObj = {

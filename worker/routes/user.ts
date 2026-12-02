@@ -4,13 +4,18 @@ import type { Env } from "../env";
 import {
   consumeWebRestoreToken,
   deleteLocation,
+  ensureTelegramUser,
   ensureUser,
   getTelegramLinkByUser,
   listLocations,
   updateUserSettings,
   upsertLocation,
 } from "../services/db";
-import { getOrCreateSessionUserId, setSessionUserId } from "../services/session";
+import {
+  getOrCreateSessionUserId,
+  setSessionUserId,
+  verifyTelegramWebAppInitData,
+} from "../services/session";
 import { parseCoordinates } from "../services/weather";
 
 export function createUserRoutes() {
@@ -127,6 +132,38 @@ export function createUserRoutes() {
 
     await setSessionUserId(c, found.userId);
     return c.json({ ok: true, userId: found.userId });
+  });
+
+  router.post("/auth/telegram-webapp", async (c) => {
+    const botToken = c.env.TELEGRAM_BOT_TOKEN;
+    if (!botToken) {
+      return c.json({ error: "bot_token_missing" }, 503);
+    }
+
+    const body = (await c.req.json().catch(() => null)) as { initData?: string } | null;
+    const initData = typeof body?.initData === "string" ? body.initData : "";
+    if (!initData) {
+      return c.json({ error: "invalid_init_data" }, 400);
+    }
+
+    const tgUser = await verifyTelegramWebAppInitData(initData, botToken);
+    if (!tgUser) {
+      return c.json({ error: "unauthorized" }, 401);
+    }
+
+    const lang = normalizeLang(tgUser.language_code);
+    const user = await ensureTelegramUser(
+      c.env.DB,
+      tgUser.id,
+      tgUser.username ?? null,
+      lang,
+    );
+    await setSessionUserId(c, user.id);
+
+    return c.json({
+      ok: true,
+      user: { id: user.id, timezone: user.timezone, units: user.units, lang: user.lang },
+    });
   });
 
   return router;

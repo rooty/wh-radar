@@ -240,4 +240,149 @@ describe("user & telegram integration", () => {
       .first<{ blocked: number }>();
     expect(row?.blocked).toBe(1);
   });
+
+  it("handles inline_query and verifies Telegram Mini App initData", async () => {
+    const db = createTestD1();
+    const env = createTestEnv(db);
+    let inlineAnswerBody: Record<string, unknown> | null = null;
+
+    const mockFetch: typeof fetch = async (input, init) => {
+      const url = typeof input === "string" ? input : input instanceof URL ? input.toString() : input.url;
+      if (url.includes("geocoding-api.open-meteo.com")) {
+        return new Response(
+          JSON.stringify({
+            results: [{ id: 1, name: "Warsaw", latitude: 52.23, longitude: 21.01, country: "Poland" }],
+          }),
+          { status: 200 },
+        );
+      }
+      if (url.includes("api.open-meteo.com/v1/forecast")) {
+        return new Response(
+          JSON.stringify({
+            latitude: 52.23,
+            longitude: 21.01,
+            utc_offset_seconds: 3600,
+            timezone: "Europe/Warsaw",
+            current: {
+              time: "2026-12-02T19:00",
+              temperature_2m: 1,
+              relative_humidity_2m: 70,
+              apparent_temperature: -2,
+              is_day: 0,
+              precipitation: 0,
+              weather_code: 2,
+              cloud_cover: 40,
+              pressure_msl: 1015,
+              wind_speed_10m: 3,
+              wind_gusts_10m: 5,
+              wind_direction_10m: 180,
+            },
+            hourly: {
+              time: ["2026-12-02T19:00"],
+              temperature_2m: [1],
+              relative_humidity_2m: [70],
+              apparent_temperature: [-2],
+              precipitation_probability: [0],
+              precipitation: [0],
+              weather_code: [2],
+              wind_speed_10m: [3],
+              wind_gusts_10m: [5],
+              uv_index: [0],
+              is_day: [0],
+            },
+            daily: {
+              time: ["2026-12-02"],
+              weather_code: [2],
+              temperature_2m_max: [3],
+              temperature_2m_min: [-2],
+              apparent_temperature_max: [1],
+              apparent_temperature_min: [-5],
+              sunrise: ["2026-12-02T07:24"],
+              sunset: ["2026-12-02T15:26"],
+              uv_index_max: [1],
+              precipitation_sum: [0],
+              precipitation_probability_max: [10],
+              wind_speed_10m_max: [4],
+              wind_gusts_10m_max: [7],
+            },
+          }),
+          { status: 200 },
+        );
+      }
+      if (url.includes("answerInlineQuery")) {
+        inlineAnswerBody = JSON.parse(String(init?.body ?? "{}")) as Record<string, unknown>;
+        return new Response(JSON.stringify({ ok: true }), { status: 200 });
+      }
+      return new Response("not found", { status: 404 });
+    };
+
+    const app = createApp({ telegram: { fetchImpl: mockFetch }, rateLimit: { disabled: true } });
+
+    const iqRes = await app.request(
+      "/api/telegram/webhook",
+      {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          "X-Telegram-Bot-Api-Secret-Token": "secret-123",
+        },
+        body: JSON.stringify({
+          update_id: 90,
+          inline_query: {
+            id: "iq-1",
+            from: { id: 333, username: "inline_user", language_code: "en" },
+            query: "Warsaw",
+          },
+        }),
+      },
+      env,
+    );
+    expect(iqRes.status).toBe(200);
+    expect(inlineAnswerBody?.inline_query_id).toBe("iq-1");
+    expect(Array.isArray(inlineAnswerBody?.results)).toBe(true);
+    expect((inlineAnswerBody?.results as Array<{ title: string }>)[0]?.title).toContain("Warsaw");
+
+    // Подписываем initData как это делает Telegram Mini App
+    const authDate = Math.floor(Date.now() / 1000);
+    const userJson = JSON.stringify({ id: 444555, username: "miniapp_user", language_code: "uk" });
+    const params = new URLSearchParams({ auth_date: String(authDate), user: userJson });
+    const dataCheck = Array.from(params.entries())
+      .sort(([a], [b]) => a.localeCompare(b))
+      .map(([k, v]) => `${k}=${v}`)
+      .join("\n");
+    const enc = new TextEncoder();
+    const k1 = await crypto.subtle.importKey(
+      "raw",
+      enc.encode("WebAppData"),
+      { name: "HMAC", hash: "SHA-256" },
+      false,
+      ["sign"],
+    );
+    const secretBytes = await crypto.subtle.sign("HMAC", k1, enc.encode(env.TELEGRAM_BOT_TOKEN!));
+    const k2 = await crypto.subtle.importKey(
+      "raw",
+      secretBytes,
+      { name: "HMAC", hash: "SHA-256" },
+      false,
+      ["sign"],
+    );
+    const sig = await crypto.subtle.sign("HMAC", k2, enc.encode(dataCheck));
+    const hash = Array.from(new Uint8Array(sig), (b) => b.toString(16).padStart(2, "0")).join("");
+    params.set("hash", hash);
+
+    const authRes = await app.request(
+      "/api/auth/telegram-webapp",
+      {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ initData: params.toString() }),
+      },
+      env,
+    );
+    expect(authRes.status).toBe(200);
+    const authData = (await authRes.json()) as { ok: boolean; user: { id: string; lang: string } };
+    expect(authData.ok).toBe(true);
+    expect(authData.user.id).toBe("tg:444555");
+    expect(authData.user.lang).toBe("uk");
+  });
 });

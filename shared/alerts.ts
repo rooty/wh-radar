@@ -6,6 +6,7 @@ export const ALERT_TYPES = [
   "temp_high",
   "wind",
   "storm",
+  "pollen",
   "daily_summary",
 ] as const;
 
@@ -32,6 +33,7 @@ export const DEFAULT_ALERT_THRESHOLDS: Record<AlertType, number | null> = {
   temp_high: 30, // °C
   wind: 15, // m/s
   storm: null,
+  pollen: 50, // grains/m³
   daily_summary: null,
 };
 
@@ -74,6 +76,12 @@ export const ALERT_TYPE_LABELS: Record<AlertType, Record<Lang, string>> = {
     en: "Thunderstorm",
     uk: "Гроза",
     pl: "Burza",
+  },
+  pollen: {
+    ru: "Пыльца (аллергия)",
+    en: "Pollen (allergy)",
+    uk: "Пилок (алергія)",
+    pl: "Pyłki (alergia)",
   },
   daily_summary: {
     ru: "Ежедневная сводка",
