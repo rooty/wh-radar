@@ -102,7 +102,8 @@
     "leadBadge": "{{hours}} godz. przed",
     "commandsTitle": "Komendy bota Telegram",
     "commandsHint": "Możesz też wysłać nazwę miasta, lokalizację GPS lub użyć trybu inline: @{{bot}} Warszawa",
-    "copied": "Skopiowano"
+    "copied": "Skopiowano",
+    "restoreHint": "Połączono już na innym urządzeniu? Wyślij /site do bota w Telegramie i otwórz link tutaj, aby zsynchronizować profil."
   },
   "radar": {
     "title": "Radar opadów",

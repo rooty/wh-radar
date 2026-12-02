@@ -180,9 +180,31 @@ export async function consumeLinkToken(
 
   if (!row) return null;
 
-  await db.batch([
+  const prevLink = await db
+    .prepare("SELECT user_id FROM telegram_links WHERE chat_id = ?")
+    .bind(chatId)
+    .first<{ user_id: string }>();
+
+  const statements: D1PreparedStatement[] = [
     db.prepare("DELETE FROM link_tokens WHERE token = ?").bind(token),
-    db.prepare("DELETE FROM telegram_links WHERE chat_id = ? AND user_id != ?").bind(chatId, row.user_id),
+  ];
+
+  // Если этот Telegram уже был привязан к другому браузеру/профилю — переносим его места и правила, чтобы ничего не потерялось
+  if (prevLink && prevLink.user_id !== row.user_id) {
+    statements.push(
+      db
+        .prepare("UPDATE locations SET user_id = ? WHERE user_id = ?")
+        .bind(row.user_id, prevLink.user_id),
+      db
+        .prepare("UPDATE alert_rules SET user_id = ? WHERE user_id = ?")
+        .bind(row.user_id, prevLink.user_id),
+      db
+        .prepare("DELETE FROM telegram_links WHERE chat_id = ? AND user_id != ?")
+        .bind(chatId, row.user_id),
+    );
+  }
+
+  statements.push(
     db
       .prepare(
         `INSERT INTO telegram_links (user_id, chat_id, username, blocked)
@@ -194,7 +216,9 @@ export async function consumeLinkToken(
            blocked = 0`,
       )
       .bind(row.user_id, chatId, username),
-  ]);
+  );
+
+  await db.batch(statements);
 
   return { userId: row.user_id };
 }

@@ -102,7 +102,8 @@
     "leadBadge": "{{hours}}h ahead",
     "commandsTitle": "Telegram Bot Commands",
     "commandsHint": "You can also send a city name, share GPS location, or use inline mode: @{{bot}} Warsaw",
-    "copied": "Copied"
+    "copied": "Copied",
+    "restoreHint": "Already connected on another device? Send /site to the bot in Telegram and open the link here to sync your profile."
   },
   "radar": {
     "title": "Precipitation Radar",

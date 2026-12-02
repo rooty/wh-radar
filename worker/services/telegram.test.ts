@@ -385,4 +385,84 @@ describe("user & telegram integration", () => {
     expect(authData.user.id).toBe("tg:444555");
     expect(authData.user.lang).toBe("uk");
   });
+
+  it("transfers locations and alert rules when re-linking same Telegram to a new browser", async () => {
+    const db = createTestD1();
+    const env = createTestEnv(db);
+    const mockFetch: typeof fetch = async () => new Response(JSON.stringify({ ok: true }), { status: 200 });
+    const app = createApp({ telegram: { fetchImpl: mockFetch }, rateLimit: { disabled: true } });
+
+    // Браузер A: создаём профиль, привязываем Telegram и добавляем правило
+    const meA = await app.request("/api/me", {}, env);
+    const cookieA = meA.headers.get("Set-Cookie")!.split(";")[0]!;
+    const linkA = (await (
+      await app.request("/api/telegram/link", { method: "POST", headers: { Cookie: cookieA } }, env)
+    ).json()) as { token: string };
+
+    await app.request(
+      "/api/telegram/webhook",
+      {
+        method: "POST",
+        headers: { "Content-Type": "application/json", "X-Telegram-Bot-Api-Secret-Token": "secret-123" },
+        body: JSON.stringify({
+          update_id: 101,
+          message: {
+            message_id: 1,
+            chat: { id: 888999, type: "private" },
+            from: { id: 888999, username: "multi_dev", language_code: "uk" },
+            text: `/start ${linkA.token}`,
+          },
+        }),
+      },
+      env,
+    );
+
+    const ruleRes = await app.request(
+      "/api/alerts",
+      {
+        method: "POST",
+        headers: { "Content-Type": "application/json", Cookie: cookieA },
+        body: JSON.stringify({
+          location: { name: "Rudniki", lat: 50.88, lon: 19.25 },
+          type: "daily_summary",
+          sendAt: "06:00",
+        }),
+      },
+      env,
+    );
+    expect(ruleRes.status).toBe(201);
+
+    // Браузер B: новый пользователь перепривязывает тот же Telegram
+    const meB = await app.request("/api/me", {}, env);
+    const cookieB = meB.headers.get("Set-Cookie")!.split(";")[0]!;
+    const linkB = (await (
+      await app.request("/api/telegram/link", { method: "POST", headers: { Cookie: cookieB } }, env)
+    ).json()) as { token: string };
+
+    await app.request(
+      "/api/telegram/webhook",
+      {
+        method: "POST",
+        headers: { "Content-Type": "application/json", "X-Telegram-Bot-Api-Secret-Token": "secret-123" },
+        body: JSON.stringify({
+          update_id: 102,
+          message: {
+            message_id: 2,
+            chat: { id: 888999, type: "private" },
+            from: { id: 888999, username: "multi_dev", language_code: "uk" },
+            text: `/start ${linkB.token}`,
+          },
+        }),
+      },
+      env,
+    );
+
+    // Правила и локации должны сохраниться на профиле браузера B
+    const alertsB = (await (
+      await app.request("/api/alerts", { headers: { Cookie: cookieB } }, env)
+    ).json()) as { rules: Array<{ locationName: string; sendAt: string | null }> };
+    expect(alertsB.rules).toHaveLength(1);
+    expect(alertsB.rules[0]?.locationName).toBe("Rudniki");
+    expect(alertsB.rules[0]?.sendAt).toBe("06:00");
+  });
 });

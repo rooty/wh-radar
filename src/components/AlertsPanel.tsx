@@ -353,6 +353,18 @@ export function AlertsPanel({ activeLocation, units }: AlertsPanelProps) {
                   </button>
                 </div>
               )}
+
+              <p className="border-t border-[var(--border)] pt-2.5 text-xs leading-relaxed text-[var(--ink-muted)]">
+                {t("alerts.restoreHint")}{" "}
+                <a
+                  href={`https://t.me/${botUsername}`}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="font-medium text-[var(--accent)] hover:underline"
+                >
+                  @{botUsername}
+                </a>
+              </p>
             </div>
           )}
         </div>
