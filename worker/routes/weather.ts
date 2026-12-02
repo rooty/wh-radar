@@ -2,6 +2,7 @@ import { Hono } from "hono";
 import { normalizeLang } from "../../shared/i18n";
 import type { Env } from "../env";
 import { reverseGeocode, searchCities } from "../services/geocode";
+import { fetchRadarMetadata } from "../services/radar";
 import { fetchForecast, parseCoordinates, WeatherUpstreamError } from "../services/weather";
 
 export interface WeatherRouteDeps {
@@ -66,6 +67,19 @@ export function createWeatherRoutes(deps: WeatherRouteDeps = {}) {
     });
     c.header("Cache-Control", "public, max-age=1800");
     return c.json({ result });
+  });
+
+  router.get("/radar", async (c) => {
+    try {
+      const metadata = await fetchRadarMetadata({ fetchImpl: deps.fetchImpl });
+      c.header("Cache-Control", "public, max-age=120");
+      return c.json(metadata);
+    } catch (err) {
+      if (err instanceof WeatherUpstreamError) {
+        return c.json({ error: "radar_upstream_error", message: err.message }, 502);
+      }
+      throw err;
+    }
   });
 
   return router;

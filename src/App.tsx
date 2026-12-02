@@ -6,6 +6,7 @@ import { AlertsPanel } from "./components/AlertsPanel";
 import { CurrentWeatherCard } from "./components/CurrentWeatherCard";
 import { DailyForecast } from "./components/DailyForecast";
 import { HourlyForecast } from "./components/HourlyForecast";
+import { RadarMap } from "./components/RadarMap";
 import { TopBar } from "./components/TopBar";
 import { usePreferences } from "./hooks/usePreferences";
 import { useForecastQuery } from "./hooks/useWeatherQueries";
@@ -128,11 +129,7 @@ export default function App() {
         )}
 
         {tab === "radar" && (
-          <div className="flex flex-col items-center justify-center gap-2 rounded-3xl border border-[var(--border)] bg-[var(--surface)] p-12 text-center">
-            <CloudRain className="h-8 w-8 text-[var(--accent)]" aria-hidden="true" />
-            <h2 className="text-lg font-semibold">{t("nav.radar")}</h2>
-            <p className="text-sm text-[var(--ink-muted)]">{t("nav.comingSoon")}</p>
-          </div>
+          <RadarMap activeLocation={activeLocation} theme={theme} timeFormat={timeFormat} />
         )}
 
         {tab === "alerts" && <AlertsPanel activeLocation={activeLocation} units={units} />}

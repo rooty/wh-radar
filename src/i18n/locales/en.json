@@ -99,5 +99,21 @@
     "deleteRule": "Delete rule",
     "quietBadge": "Quiet {{from}}–{{to}}",
     "leadBadge": "{{hours}}h ahead"
+  },
+  "radar": {
+    "title": "Precipitation Radar",
+    "subtitle": "Live precipitation radar snapshots (RainViewer)",
+    "play": "Play",
+    "pause": "Pause",
+    "prev": "Previous frame",
+    "next": "Next frame",
+    "past": "Observed",
+    "nowcast": "Forecast",
+    "loading": "Loading radar frames…",
+    "error": "Failed to load radar data",
+    "light": "Light",
+    "moderate": "Moderate",
+    "heavy": "Heavy",
+    "storm": "Storm / hail"
   }
 }

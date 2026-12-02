@@ -99,5 +99,21 @@
     "deleteRule": "Usuń regułę",
     "quietBadge": "Cisza {{from}}–{{to}}",
     "leadBadge": "{{hours}} godz. przed"
+  },
+  "radar": {
+    "title": "Radar opadów",
+    "subtitle": "Obraz opadów w czasie rzeczywistym (RainViewer)",
+    "play": "Odtwórz",
+    "pause": "Pauza",
+    "prev": "Poprzednia klatka",
+    "next": "Następna klatka",
+    "past": "Obserwowane",
+    "nowcast": "Prognoza",
+    "loading": "Ładowanie warstw radaru…",
+    "error": "Nie udało się pobrać danych radaru",
+    "light": "Słabe",
+    "moderate": "Umiarkowane",
+    "heavy": "Silne",
+    "storm": "Burza / grad"
   }
 }

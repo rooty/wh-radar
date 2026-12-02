@@ -73,4 +73,32 @@ describe("weather routes", () => {
     const res = await app.request("/api/forecast?lat=52.23&lon=21.01");
     expect(res.status).toBe(502);
   });
+
+  it("maps RainViewer radar metadata", async () => {
+    const mockFetch: typeof fetch = async () =>
+      new Response(
+        JSON.stringify({
+          generated: 1796236521,
+          host: "https://tilecache.rainviewer.com",
+          radar: {
+            past: [{ time: 1796229000, path: "/v2/radar/abc" }],
+            nowcast: [{ time: 1796237121, path: "/v2/radar/def" }],
+          },
+        }),
+        { status: 200 },
+      );
+
+    const app = createApp({ weather: { fetchImpl: mockFetch } });
+    const res = await app.request("/api/radar");
+    expect(res.status).toBe(200);
+    const body = (await res.json()) as {
+      host: string;
+      frames: Array<{ time: number; path: string; kind: string }>;
+    };
+    expect(body.host).toBe("https://tilecache.rainviewer.com");
+    expect(body.frames).toEqual([
+      { time: 1796229000, path: "/v2/radar/abc", kind: "past" },
+      { time: 1796237121, path: "/v2/radar/def", kind: "nowcast" },
+    ]);
+  });
 });
