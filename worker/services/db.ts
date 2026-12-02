@@ -268,7 +268,7 @@ export async function ensureTelegramUser(
   const userId = `tg:${chatId}`;
   await db.batch([
     db
-      .prepare("INSERT OR IGNORE INTO users (id, timezone, units, lang) VALUES (?, 'UTC', 'metric', ?)")
+      .prepare("INSERT OR IGNORE INTO users (id, timezone, units, lang) VALUES (?, 'Europe/Warsaw', 'metric', ?)")
       .bind(userId, lang),
     db
       .prepare(

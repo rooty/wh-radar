@@ -645,4 +645,38 @@ describe("alert evaluation and cron", () => {
     expect(listAAfter.rules[0]?.enabled).toBe(true);
     expect(listBAfter.rules[0]?.enabled).toBe(false);
   });
+
+  it("advances alert window to next hour when minute >= 30 across midnight", () => {
+    // 23:45 Europe/Warsaw = 22:45 UTC
+    const now2345 = Date.UTC(2026, 11, 2, 22, 45, 0);
+    const forecast: ForecastData = {
+      ...BASE_FORECAST,
+      hourly: [
+        { ...BASE_FORECAST.hourly[0]!, time: "2026-12-02T23:00", temperature: -1 },
+        { ...BASE_FORECAST.hourly[1]!, time: "2026-12-03T00:00", temperature: -6 },
+      ],
+    };
+    const res = evaluateAlertRule(
+      {
+        id: 10,
+        userId: "u1",
+        chatId: 1,
+        lang: "uk",
+        units: "metric",
+        locationId: 1,
+        locationName: "Rudniki",
+        lat: 50.88,
+        lon: 19.25,
+        type: "temp_low",
+        threshold: -5,
+        leadHours: 1,
+        sendAt: null,
+        quietFrom: null,
+        quietTo: null,
+      },
+      forecast,
+      now2345,
+    );
+    expect(res?.line).toContain("00:00");
+  });
 });

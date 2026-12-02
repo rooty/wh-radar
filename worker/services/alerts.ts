@@ -191,7 +191,11 @@ export function evaluateAlertRule(
     return null;
   }
 
-  const nowLocalKey = `${localNow.date}T${String(localNow.hour).padStart(2, "0")}:00`;
+  // Если прошло >= 30 минут текущего часа (например, 21:45), отсчитываем окно от следующего часа (22:00),
+  // чтобы не показывать время из прошлого
+  const effectiveMs = nowMs + (localNow.minute >= 30 ? (60 - localNow.minute) * 60_000 : 0);
+  const windowStart = getLocalDateTimeParts(effectiveMs, forecast.location.utcOffsetSeconds);
+  const nowLocalKey = `${windowStart.date}T${String(windowStart.hour).padStart(2, "0")}:00`;
   const startIdx = Math.max(
     0,
     forecast.hourly.findIndex((h) => h.time >= nowLocalKey),
