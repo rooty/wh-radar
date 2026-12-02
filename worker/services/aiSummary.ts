@@ -112,7 +112,7 @@ function buildPrompt(forecast: ForecastData, cityName: string, lang: Lang, units
   return [
     `Write a concise 2-sentence weather briefing ONLY in ${LANG_NAME[lang]} for ${cityName}.`,
     `Output ONLY the 2 sentences, no intro phrase, no markdown, no emojis.`,
-    `Give practical advice (clothing, umbrella, wind, frost/AQI if notable).`,
+    `Rules: mention rain/umbrella ONLY if precipProb >= 40% or precipMm > 0; mention strong wind ONLY if gust >= 10 m/s (or 22 mph); if frostRisk is true, mention frost risk; mention air quality ONLY if AQI > 60.`,
     `Data: now=${formatTemp(forecast.current.temperature, units)} (feels ${formatTemp(forecast.current.apparentTemperature, units)}), ${wmo.label}, today=${today ? `${formatTemp(today.tempMin, units)}..${formatTemp(today.tempMax, units)}` : "n/a"}, AQI=${forecast.airQuality?.europeanAqi ?? "n/a"}, frostRisk=${Boolean(forecast.garden?.frostRisk)}.`,
     `Next12h=${JSON.stringify(next12)}`,
   ].join("\n");
@@ -146,8 +146,8 @@ export async function generateDailySummary(
   const rLat = roundCoord(forecast.location.lat, 2);
   const rLon = roundCoord(forecast.location.lon, 2);
   const hourBucket = forecast.current.time.slice(0, 13);
-  const providerTag = env.AI ? "cf" : env.AI_API_BASE_URL ? "oai" : "tpl";
-  const cacheKey = `https://cache.wh-radar.internal/v1/summary?lat=${rLat}&lon=${rLon}&lang=${lang}&u=${units}&h=${encodeURIComponent(hourBucket)}&p=${providerTag}`;
+  const providerTag = env.AI ? `cf:${env.AI_MODEL || "fast"}` : env.AI_API_BASE_URL ? "oai" : "tpl";
+  const cacheKey = `https://cache.wh-radar.internal/v2/summary?lat=${rLat}&lon=${rLon}&lang=${lang}&u=${units}&h=${encodeURIComponent(hourBucket)}&p=${encodeURIComponent(providerTag)}`;
 
   const cached = await readJsonCache<DailySummaryResult>(cache, cacheKey);
   if (cached) return cached;
@@ -157,7 +157,7 @@ export async function generateDailySummary(
 
   if (env.AI) {
     try {
-      const model = env.AI_MODEL || "@cf/meta/llama-3.1-8b-instruct-fp8";
+      const model = env.AI_MODEL || "@cf/meta/llama-3.1-8b-instruct-fast";
       const aiRes = await env.AI.run(model, {
         messages: [
           {
@@ -173,9 +173,11 @@ export async function generateDailySummary(
       const text = extractAiText(aiRes);
       if (text) {
         result = { summary: text, source: "workers-ai" };
+      } else {
+        console.warn("workers-ai empty response", JSON.stringify(aiRes));
       }
-    } catch {
-      // Fallback below
+    } catch (err) {
+      console.error("workers-ai error", err);
     }
   } else if (env.AI_API_BASE_URL) {
     try {
@@ -211,7 +213,7 @@ export async function generateDailySummary(
   }
 
   if (!result) {
-    result = {
+    return {
       summary: buildDeterministicSummary(forecast, cityName, lang, units),
       source: "template",
     };
