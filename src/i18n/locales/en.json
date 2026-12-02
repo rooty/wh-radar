@@ -119,7 +119,10 @@
   "summary": {
     "title": "Daily briefing",
     "aiBadge": "AI",
-    "autoBadge": "Auto"
+    "autoBadge": "Auto",
+    "clothingTitle": "What to wear today",
+    "gardenWeekTitle": "7-day garden outlook",
+    "allergensTitle": "Dust & allergens"
   },
   "nowcast": {
     "title": "2-Hour Precipitation Nowcast (15-min)",

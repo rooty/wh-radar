@@ -119,7 +119,10 @@
   "summary": {
     "title": "Сводка дня",
     "aiBadge": "AI",
-    "autoBadge": "Авто"
+    "autoBadge": "Авто",
+    "clothingTitle": "Одежда на день",
+    "gardenWeekTitle": "Огород на неделю",
+    "allergensTitle": "Пыль и аллергены"
   },
   "nowcast": {
     "title": "Осадки на 2 часа (шаг 15 мин)",

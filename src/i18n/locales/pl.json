@@ -119,7 +119,10 @@
   "summary": {
     "title": "Podsumowanie dnia",
     "aiBadge": "AI",
-    "autoBadge": "Auto"
+    "autoBadge": "Auto",
+    "clothingTitle": "Jak się ubrać na dzień",
+    "gardenWeekTitle": "Ogród na tydzień",
+    "allergensTitle": "Pył i alergeny"
   },
   "nowcast": {
     "title": "Opady na 2 godziny (co 15 min)",

@@ -66,7 +66,13 @@ const SAMPLE_FORECAST: ForecastData = {
       uvIndexMax: 1,
     },
   ],
-  airQuality: null,
+  airQuality: {
+    europeanAqi: 72,
+    usAqi: 90,
+    pm25: 38,
+    pm10: 54,
+    pollen: { alder: 0, birch: 10, grass: 5, mugwort: 0, ragweed: 0, maxPollen: 10 },
+  },
   garden: {
     soilTemp0cm: 1,
     soilTemp6cm: 2,
@@ -87,14 +93,15 @@ function baseEnv(overrides: Partial<Env> = {}): Env {
 }
 
 describe("aiSummary service", () => {
-  it("falls back to template summary when no AI provider is configured", async () => {
+  it("falls back to structured template sections when no AI provider is configured", async () => {
     const res = await generateDailySummary(SAMPLE_FORECAST, "Варшава", "ru", "metric", baseEnv());
     expect(res.source).toBe("template");
-    expect(res.summary).toContain("Варшава");
-    expect(res.summary).toContain("14:00");
+    expect(res.sections.dayClothing).toContain("14:00");
+    expect(res.sections.weekGarden).toContain("заморозки");
+    expect(res.sections.airAllergens).toContain("AQI 72");
   });
 
-  it("uses Workers AI binding when configured", async () => {
+  it("parses structured JSON from Workers AI binding", async () => {
     const res = await generateDailySummary(
       SAMPLE_FORECAST,
       "Warsaw",
@@ -103,20 +110,35 @@ describe("aiSummary service", () => {
       baseEnv({
         AI: {
           async run() {
-            return { response: "Cool today with afternoon rain around 14:00. Bring an umbrella." };
+            return {
+              response: JSON.stringify({
+                dayClothing: "Wear a warm coat and carry an umbrella for 14:00 rain.",
+                weekGarden: "Frost expected tonight; cover tender seedlings.",
+                airAllergens: "Air quality is poor (AQI 72), pollen remains low.",
+              }),
+            };
           },
         },
       }),
     );
     expect(res.source).toBe("workers-ai");
-    expect(res.summary).toContain("umbrella");
+    expect(res.sections.dayClothing).toContain("umbrella");
+    expect(res.sections.weekGarden).toContain("Frost");
+    expect(res.sections.airAllergens).toContain("AQI 72");
   });
 
-  it("uses OpenAI-compatible HTTP endpoint when AI_API_BASE_URL is set", async () => {
+  it("uses OpenAI-compatible HTTP endpoint and handles fenced JSON", async () => {
     const mockFetch: typeof fetch = async () =>
       new Response(
         JSON.stringify({
-          choices: [{ message: { content: "Słabe opady po południu, weź parasol." } }],
+          choices: [
+            {
+              message: {
+                content:
+                  '```json\n{"dayClothing":"Załóż ciepłą kurtkę i weź parasol.","weekGarden":"Uwaga na przymrozki.","airAllergens":"Zła jakość powietrza, niskie pyłki."}\n```',
+              },
+            },
+          ],
         }),
         { status: 200 },
       );
@@ -130,6 +152,8 @@ describe("aiSummary service", () => {
       { fetchImpl: mockFetch },
     );
     expect(res.source).toBe("openai-compat");
-    expect(res.summary).toContain("parasol");
+    expect(res.sections.dayClothing).toContain("parasol");
+    expect(res.sections.weekGarden).toContain("przymrozki");
+    expect(res.sections.airAllergens).toContain("pyłki");
   });
 });

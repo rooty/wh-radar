@@ -1,5 +1,5 @@
 import { useQuery } from "@tanstack/react-query";
-import { Sparkles } from "lucide-react";
+import { Flower2, Shirt, Sparkles, Sprout } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { normalizeLang } from "../../shared/i18n";
 import type { Units } from "../../shared/weather";
@@ -12,6 +12,11 @@ interface DailySummaryCardProps {
 
 interface SummaryResponse {
   summary: string;
+  sections?: {
+    dayClothing: string;
+    weekGarden: string;
+    airAllergens: string;
+  };
   source: "workers-ai" | "openai-compat" | "template";
 }
 
@@ -21,7 +26,7 @@ export function DailySummaryCard({ location, units }: DailySummaryCardProps) {
 
   const query = useQuery<SummaryResponse>({
     queryKey: [
-      "summary",
+      "summary-v3",
       Math.round(location.lat * 100) / 100,
       Math.round(location.lon * 100) / 100,
       lang,
@@ -42,24 +47,64 @@ export function DailySummaryCard({ location, units }: DailySummaryCardProps) {
     },
   });
 
+  if (query.isLoading) {
+    return (
+      <section className="h-28 animate-pulse rounded-3xl border border-[var(--border)] bg-[var(--surface)]" />
+    );
+  }
+
   if (query.isError || !query.data) return null;
 
   const isLlm = query.data.source !== "template";
+  const sections = query.data.sections;
 
   return (
-    <section className="flex items-start gap-3 rounded-2xl border border-[var(--border)] bg-[var(--surface)] px-4 py-3.5 shadow-xs sm:px-5">
-      <span className="mt-0.5 flex h-7 w-7 shrink-0 items-center justify-center rounded-xl bg-sky-500/12 text-[var(--accent)]">
-        <Sparkles className="h-4 w-4" aria-hidden="true" />
-      </span>
-      <div className="min-w-0 flex-1">
-        <div className="flex items-center gap-2">
-          <h2 className="text-xs font-semibold text-[var(--ink-muted)]">{t("summary.title")}</h2>
-          <span className="rounded-md bg-[var(--surface-muted)] px-1.5 py-0.5 text-[10px] font-semibold text-[var(--ink-muted)]">
-            {isLlm ? t("summary.aiBadge") : t("summary.autoBadge")}
-          </span>
-        </div>
-        <p className="mt-1 text-sm leading-relaxed text-[var(--ink)]">{query.data.summary}</p>
+    <section className="rounded-3xl border border-[var(--border)] bg-[var(--surface)] p-5 shadow-xs sm:p-6">
+      <div className="flex items-center gap-2">
+        <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-xl bg-sky-500/12 text-[var(--accent)]">
+          <Sparkles className="h-4 w-4" aria-hidden="true" />
+        </span>
+        <h2 className="text-sm font-semibold">{t("summary.title")}</h2>
+        <span className="rounded-md bg-[var(--surface-muted)] px-1.5 py-0.5 text-[10px] font-semibold text-[var(--ink-muted)]">
+          {isLlm ? t("summary.aiBadge") : t("summary.autoBadge")}
+        </span>
       </div>
+
+      {sections ? (
+        <div className="mt-4 grid grid-cols-1 gap-3 md:grid-cols-3">
+          <div className="rounded-2xl bg-[var(--surface-muted)] p-3.5">
+            <div className="flex items-center gap-1.5 text-xs font-semibold text-[var(--ink-muted)]">
+              <Shirt className="h-3.5 w-3.5 text-sky-500" aria-hidden="true" />
+              <span>{t("summary.clothingTitle")}</span>
+            </div>
+            <p className="mt-1.5 text-xs leading-relaxed text-[var(--ink)]">
+              {sections.dayClothing}
+            </p>
+          </div>
+
+          <div className="rounded-2xl bg-[var(--surface-muted)] p-3.5">
+            <div className="flex items-center gap-1.5 text-xs font-semibold text-[var(--ink-muted)]">
+              <Sprout className="h-3.5 w-3.5 text-emerald-500" aria-hidden="true" />
+              <span>{t("summary.gardenWeekTitle")}</span>
+            </div>
+            <p className="mt-1.5 text-xs leading-relaxed text-[var(--ink)]">
+              {sections.weekGarden}
+            </p>
+          </div>
+
+          <div className="rounded-2xl bg-[var(--surface-muted)] p-3.5">
+            <div className="flex items-center gap-1.5 text-xs font-semibold text-[var(--ink-muted)]">
+              <Flower2 className="h-3.5 w-3.5 text-amber-500" aria-hidden="true" />
+              <span>{t("summary.allergensTitle")}</span>
+            </div>
+            <p className="mt-1.5 text-xs leading-relaxed text-[var(--ink)]">
+              {sections.airAllergens}
+            </p>
+          </div>
+        </div>
+      ) : (
+        <p className="mt-3 text-sm leading-relaxed text-[var(--ink)]">{query.data.summary}</p>
+      )}
     </section>
   );
 }

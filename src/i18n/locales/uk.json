@@ -119,7 +119,10 @@
   "summary": {
     "title": "Зведення дня",
     "aiBadge": "AI",
-    "autoBadge": "Авто"
+    "autoBadge": "Авто",
+    "clothingTitle": "Як одягатися на день",
+    "gardenWeekTitle": "Город на тиждень",
+    "allergensTitle": "Пил та алергени"
   },
   "nowcast": {
     "title": "Опади на 2 години (крок 15 хв)",
