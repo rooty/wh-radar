@@ -5,11 +5,12 @@ import type { SavedLocation, ThemeMode, TimeFormat, UserPreferences } from "../t
 const STORAGE_KEY = "wh_radar_prefs_v1";
 
 export const DEFAULT_LOCATION: SavedLocation = {
-  id: "om:756135",
-  name: "Warsaw",
+  id: "om:3086752",
+  name: "Rudniki",
+  admin1: "gmina Rędziny",
   country: "Poland",
-  lat: 52.2297,
-  lon: 21.0122,
+  lat: 50.87851,
+  lon: 19.24616,
 };
 
 const DEFAULT_PREFS: UserPreferences = {

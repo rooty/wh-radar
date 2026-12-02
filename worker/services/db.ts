@@ -36,7 +36,7 @@ export async function ensureUser(
     .prepare("INSERT OR IGNORE INTO users (id, timezone, units, lang) VALUES (?, ?, ?, ?)")
     .bind(
       userId,
-      defaults?.timezone ?? "UTC",
+      defaults?.timezone ?? "Europe/Warsaw",
       defaults?.units ?? "metric",
       defaults?.lang ?? "ru",
     )
