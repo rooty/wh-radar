@@ -44,6 +44,10 @@ body {
   display: none;
 }
 
+.wh-dark-basemap {
+  filter: invert(100%) hue-rotate(180deg) brightness(92%) contrast(90%);
+}
+
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after {
     animation-duration: 0.01ms !important;

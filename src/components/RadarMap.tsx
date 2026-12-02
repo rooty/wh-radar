@@ -122,13 +122,10 @@ export function RadarMap({ activeLocation, theme, timeFormat }: RadarMapProps) {
     if (baseLayerRef.current) {
       map.removeLayer(baseLayerRef.current);
     }
-    const url = isDark
-      ? "https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png"
-      : "https://{s}.basemaps.cartocdn.com/light_all/{z}/{x}/{y}{r}.png";
-    const layer = L.tileLayer(url, {
-      attribution: "&copy; OpenStreetMap &copy; CARTO",
-      subdomains: "abcd",
+    const layer = L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", {
+      attribution: "&copy; OpenStreetMap contributors",
       maxZoom: 19,
+      className: isDark ? "wh-dark-basemap" : "",
     }).addTo(map);
     layer.bringToBack();
     baseLayerRef.current = layer;
