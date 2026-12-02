@@ -5,6 +5,7 @@ import { formatPrecip, formatTemp, formatWind } from "../../shared/units";
 import type { ForecastData, Units } from "../../shared/weather";
 import { describeWmoCode, isPrecipCode, isStormCode } from "../../shared/wmo";
 import type { Env } from "../env";
+import { generateDailySummary } from "./aiSummary";
 import { markTelegramBlocked } from "./db";
 import { sendTelegramMessage } from "./telegram";
 import { fetchForecast, roundCoord } from "./weather";
@@ -29,6 +30,7 @@ export interface AlertEvalInput {
 
 export interface TriggeredAlert {
   ruleId: number;
+  type: AlertType;
   eventKey: string;
   line: string;
 }
@@ -140,6 +142,13 @@ const ALERT_TEMPLATES: Record<
   },
 };
 
+const CLOTHING_LABEL: Record<Lang, string> = {
+  ru: "Одежда на день",
+  en: "What to wear today",
+  uk: "Як одягатися на день",
+  pl: "Jak się ubrać na dzień",
+};
+
 export function evaluateAlertRule(
   rule: AlertEvalInput,
   forecast: ForecastData,
@@ -152,13 +161,14 @@ export function evaluateAlertRule(
   if (rule.type === "daily_summary") {
     const targetHHMM = rule.sendAt ?? "08:00";
     const diff = toMinutes(localNow.hhmm) - toMinutes(targetHHMM);
-    // Срабатываем в пределах 15-минутного окна после выбранного времени
-    if (diff < 0 || diff >= 15) return null;
+    // Срабатываем в пределах 30-минутного окна после выбранного времени (дедупликация 1/день)
+    if (diff < 0 || diff >= 30) return null;
     const today = forecast.daily[0];
     if (!today) return null;
     const wmo = describeWmoCode(today.weatherCode, rule.lang, true);
     return {
       ruleId: rule.id,
+      type: rule.type,
       eventKey: `daily:${localNow.date}`,
       line: tmpl.dailySummary(
         wmo.emoji,
@@ -193,6 +203,7 @@ export function evaluateAlertRule(
       const time = nowcastHit.time.split("T")[1]?.slice(0, 5) ?? nowcastHit.time;
       return {
         ruleId: rule.id,
+        type: rule.type,
         eventKey,
         line: tmpl.precipNowcast(Math.round(nowcastHit.precipitation * 10) / 10, time),
       };
@@ -207,6 +218,7 @@ export function evaluateAlertRule(
     const time = hit.time.split("T")[1]?.slice(0, 5) ?? hit.time;
     return {
       ruleId: rule.id,
+      type: rule.type,
       eventKey,
       line: tmpl.precip(Math.round(hit.precipitationProbability), Math.round(hit.precipitation * 10) / 10, time),
     };
@@ -221,6 +233,7 @@ export function evaluateAlertRule(
     const time = minPt.time.split("T")[1]?.slice(0, 5) ?? minPt.time;
     return {
       ruleId: rule.id,
+      type: rule.type,
       eventKey,
       line: tmpl.tempLow(formatTemp(minPt.temperature, rule.units), time),
     };
@@ -235,6 +248,7 @@ export function evaluateAlertRule(
     const time = maxPt.time.split("T")[1]?.slice(0, 5) ?? maxPt.time;
     return {
       ruleId: rule.id,
+      type: rule.type,
       eventKey,
       line: tmpl.tempHigh(formatTemp(maxPt.temperature, rule.units), time),
     };
@@ -249,6 +263,7 @@ export function evaluateAlertRule(
     const time = maxWindPt.time.split("T")[1]?.slice(0, 5) ?? maxWindPt.time;
     return {
       ruleId: rule.id,
+      type: rule.type,
       eventKey,
       line: tmpl.wind(formatWind(maxWindPt.windGusts, rule.units, rule.lang), time),
     };
@@ -260,6 +275,7 @@ export function evaluateAlertRule(
     const time = hit.time.split("T")[1]?.slice(0, 5) ?? hit.time;
     return {
       ruleId: rule.id,
+      type: rule.type,
       eventKey,
       line: tmpl.storm(time),
     };
@@ -270,6 +286,7 @@ export function evaluateAlertRule(
     if (maxPollen === null || maxPollen === undefined || maxPollen < threshold) return null;
     return {
       ruleId: rule.id,
+      type: rule.type,
       eventKey: `pollen:${localNow.date}`,
       line: tmpl.pollen(Math.round(maxPollen)),
     };
@@ -347,7 +364,14 @@ export async function runScheduledAlerts(
   // Объединяем сработавшие события по (chat_id, location_id)
   const grouped = new Map<
     string,
-    { chatId: number; lang: Lang; locationName: string; items: TriggeredAlert[] }
+    {
+      chatId: number;
+      lang: Lang;
+      units: Units;
+      locationName: string;
+      forecast: ForecastData;
+      items: TriggeredAlert[];
+    }
   >();
 
   for (const r of rows.results) {
@@ -390,7 +414,9 @@ export async function runScheduledAlerts(
     const existing = grouped.get(groupKey) ?? {
       chatId: r.chat_id,
       lang: r.lang,
+      units: r.units,
       locationName: r.loc_name,
+      forecast,
       items: [],
     };
     existing.items.push(triggered);
@@ -400,7 +426,21 @@ export async function runScheduledAlerts(
   let sent = 0;
   for (const group of grouped.values()) {
     const header = ALERT_TEMPLATES[group.lang].header(group.locationName);
-    const text = [header, ...group.items.map((i) => i.line)].join("\n");
+    const lines = await Promise.all(
+      group.items.map(async (item) => {
+        if (item.type !== "daily_summary") return item.line;
+        const summaryRes = await generateDailySummary(
+          group.forecast,
+          group.locationName,
+          group.lang,
+          group.units,
+          env,
+          { fetchImpl },
+        );
+        return `${item.line}\n🧥 <b>${CLOTHING_LABEL[group.lang]}:</b> ${escapeHtml(summaryRes.sections.dayClothing)}`;
+      }),
+    );
+    const text = [header, ...lines].join("\n");
     const res = await sendTelegramMessage(token, group.chatId, text, { fetchImpl });
 
     if (res.blocked) {

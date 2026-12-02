@@ -131,11 +131,11 @@ describe("alert evaluation and cron", () => {
     );
     expect(daily?.eventKey).toBe("daily:2026-12-02");
 
-    // Вне окна 08:00..08:15 daily_summary не срабатывает
+    // Вне окна 08:00..08:30 daily_summary не срабатывает
     const tooLate = evaluateAlertRule(
       { ...baseRule, type: "daily_summary", threshold: null, sendAt: "08:00" },
       BASE_FORECAST,
-      Date.UTC(2026, 11, 2, 7, 20, 0),
+      Date.UTC(2026, 11, 2, 7, 35, 0),
     );
     expect(tooLate).toBeNull();
 
@@ -344,5 +344,132 @@ describe("alert evaluation and cron", () => {
       nowMs,
     );
     expect(pollen?.line).toContain("85");
+  });
+
+  it("includes clothing advice in daily_summary cron Telegram message", async () => {
+    const db = createTestD1();
+    const env: Env = {
+      DB: db,
+      ASSETS: {} as Fetcher,
+      TELEGRAM_BOT_USERNAME: "wh_radar_bot",
+      TELEGRAM_BOT_TOKEN: "bot-token",
+      AI: {
+        async run() {
+          return {
+            response: JSON.stringify({
+              dayClothing: "Одягніть теплу куртку та шапку.",
+              weekGarden: "Заморозки.",
+              airAllergens: "Повітря нормальне.",
+            }),
+          };
+        },
+      },
+    };
+
+    const app = createApp({ rateLimit: { disabled: true } });
+    const meRes = await app.request("/api/me", {}, env);
+    const cookie = meRes.headers.get("Set-Cookie")!.split(";")[0]!;
+    const meData = (await meRes.json()) as { user: { id: string } };
+
+    await app.request(
+      "/api/me",
+      {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json", Cookie: cookie },
+        body: JSON.stringify({ lang: "uk" }),
+      },
+      env,
+    );
+
+    await db
+      .prepare("INSERT INTO telegram_links (user_id, chat_id, username, blocked) VALUES (?, ?, ?, 0)")
+      .bind(meData.user.id, 777222, "uk_user")
+      .run();
+
+    const createRes = await app.request(
+      "/api/alerts",
+      {
+        method: "POST",
+        headers: { "Content-Type": "application/json", Cookie: cookie },
+        body: JSON.stringify({
+          location: { name: "Warszawa", lat: 52.23, lon: 21.01 },
+          type: "daily_summary",
+          sendAt: "06:00",
+        }),
+      },
+      env,
+    );
+    expect(createRes.status).toBe(201);
+
+    let sentText = "";
+    const mockFetch: typeof fetch = async (input, init) => {
+      const url = typeof input === "string" ? input : input instanceof URL ? input.toString() : input.url;
+      if (url.includes("api.open-meteo.com")) {
+        return new Response(
+          JSON.stringify({
+            latitude: 52.23,
+            longitude: 21.01,
+            utc_offset_seconds: 3600,
+            timezone: "Europe/Warsaw",
+            current: {
+              time: "2026-12-02T06:00",
+              temperature_2m: -2,
+              relative_humidity_2m: 80,
+              apparent_temperature: -6,
+              is_day: 0,
+              precipitation: 0,
+              weather_code: 3,
+              cloud_cover: 80,
+              pressure_msl: 1015,
+              wind_speed_10m: 3,
+              wind_gusts_10m: 5,
+              wind_direction_10m: 200,
+            },
+            hourly: {
+              time: BASE_FORECAST.hourly.map((h) => h.time),
+              temperature_2m: BASE_FORECAST.hourly.map((h) => h.temperature),
+              relative_humidity_2m: BASE_FORECAST.hourly.map((h) => h.humidity),
+              apparent_temperature: BASE_FORECAST.hourly.map((h) => h.apparentTemperature),
+              precipitation_probability: BASE_FORECAST.hourly.map((h) => h.precipitationProbability),
+              precipitation: BASE_FORECAST.hourly.map((h) => h.precipitation),
+              weather_code: BASE_FORECAST.hourly.map((h) => h.weatherCode),
+              wind_speed_10m: BASE_FORECAST.hourly.map((h) => h.windSpeed),
+              wind_gusts_10m: BASE_FORECAST.hourly.map((h) => h.windGusts),
+              uv_index: BASE_FORECAST.hourly.map((h) => h.uvIndex),
+              is_day: BASE_FORECAST.hourly.map((h) => (h.isDay ? 1 : 0)),
+            },
+            daily: {
+              time: BASE_FORECAST.daily.map((d) => d.date),
+              weather_code: BASE_FORECAST.daily.map((d) => d.weatherCode),
+              temperature_2m_max: BASE_FORECAST.daily.map((d) => d.tempMax),
+              temperature_2m_min: BASE_FORECAST.daily.map((d) => d.tempMin),
+              apparent_temperature_max: BASE_FORECAST.daily.map((d) => d.apparentTempMax),
+              apparent_temperature_min: BASE_FORECAST.daily.map((d) => d.apparentTempMin),
+              sunrise: BASE_FORECAST.daily.map((d) => d.sunrise),
+              sunset: BASE_FORECAST.daily.map((d) => d.sunset),
+              uv_index_max: BASE_FORECAST.daily.map((d) => d.uvIndexMax),
+              precipitation_sum: BASE_FORECAST.daily.map((d) => d.precipitationSum),
+              precipitation_probability_max: BASE_FORECAST.daily.map((d) => d.precipitationProbabilityMax),
+              wind_speed_10m_max: BASE_FORECAST.daily.map((d) => d.windSpeedMax),
+              wind_gusts_10m_max: BASE_FORECAST.daily.map((d) => d.windGustsMax),
+            },
+          }),
+          { status: 200 },
+        );
+      }
+      if (url.includes("api.telegram.org")) {
+        sentText = (JSON.parse(String(init?.body ?? "{}")) as { text: string }).text;
+        return new Response(JSON.stringify({ ok: true }), { status: 200 });
+      }
+      return new Response("not found", { status: 404 });
+    };
+
+    // 06:00 Europe/Warsaw (UTC+1) = 05:00 UTC
+    const tick0600 = Date.UTC(2026, 11, 2, 5, 0, 0);
+    const res = await runScheduledAlerts(env, tick0600, { fetchImpl: mockFetch });
+    expect(res).toEqual({ checked: 1, sent: 1 });
+    expect(sentText).toContain("Warszawa");
+    expect(sentText).toContain("Як одягатися на день");
+    expect(sentText).toContain("Одягніть теплу куртку");
   });
 });
