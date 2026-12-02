@@ -1,66 +1,180 @@
-import { useEffect, useState } from "react";
+import { AlertTriangle, Bell, CloudRain, Loader2, RefreshCw } from "lucide-react";
+import { useState } from "react";
 import { useTranslation } from "react-i18next";
-import { SUPPORTED_LANGS, normalizeLang } from "../shared/i18n";
+import { CurrentWeatherCard } from "./components/CurrentWeatherCard";
+import { DailyForecast } from "./components/DailyForecast";
+import { HourlyForecast } from "./components/HourlyForecast";
+import { TopBar } from "./components/TopBar";
+import { usePreferences } from "./hooks/usePreferences";
+import { useForecastQuery } from "./hooks/useWeatherQueries";
 
-type Health = "checking" | "ok" | "error";
-
-const LANG_NAMES: Record<string, string> = {
-  ru: "Русский",
-  en: "English",
-  uk: "Українська",
-  pl: "Polski",
-};
+type ActiveTab = "forecast" | "radar" | "alerts";
 
 export default function App() {
-  const { t, i18n } = useTranslation();
-  const [health, setHealth] = useState<Health>("checking");
+  const { t } = useTranslation();
+  const [tab, setTab] = useState<ActiveTab>("forecast");
 
-  useEffect(() => {
-    fetch("/api/health")
-      .then((r) => (r.ok ? r.json() : Promise.reject(r.status)))
-      .then(() => setHealth("ok"))
-      .catch(() => setHealth("error"));
-  }, []);
+  const {
+    prefs,
+    setUnits,
+    setTheme,
+    setTimeFormat,
+    selectLocation,
+    toggleSavedLocation,
+    isLocationSaved,
+  } = usePreferences();
+
+  const { activeLocation, savedLocations, units, theme, timeFormat } = prefs;
+  const forecastQuery = useForecastQuery(activeLocation.lat, activeLocation.lon);
 
   return (
-    <div className="mx-auto flex max-w-3xl flex-col gap-6 p-6">
-      <header className="flex items-center justify-between">
-        <div className="flex items-center gap-3">
-          <img src="/favicon.svg" alt="" className="h-9 w-9" />
-          <div>
-            <h1 className="text-xl font-semibold">{t("app.title")}</h1>
-            <p className="text-sm text-slate-500 dark:text-slate-400">{t("app.tagline")}</p>
+    <div className="min-h-screen bg-[var(--bg)] text-[var(--ink)]">
+      <TopBar
+        activeLocation={activeLocation}
+        savedLocations={savedLocations}
+        units={units}
+        theme={theme}
+        timeFormat={timeFormat}
+        onSelectLocation={(loc) => {
+          selectLocation(loc);
+        }}
+        onRemoveLocation={toggleSavedLocation}
+        onChangeUnits={setUnits}
+        onChangeTheme={setTheme}
+        onChangeTimeFormat={setTimeFormat}
+      />
+
+      <main className="mx-auto max-w-6xl px-4 py-6 sm:px-6">
+        {/* Навигация разделов */}
+        <div className="mb-5 flex items-center gap-2">
+          <TabButton
+            active={tab === "forecast"}
+            onClick={() => setTab("forecast")}
+            label={t("nav.forecast")}
+          />
+          <TabButton
+            active={tab === "radar"}
+            onClick={() => setTab("radar")}
+            icon={<CloudRain className="h-4 w-4" aria-hidden="true" />}
+            label={t("nav.radar")}
+          />
+          <TabButton
+            active={tab === "alerts"}
+            onClick={() => setTab("alerts")}
+            icon={<Bell className="h-4 w-4" aria-hidden="true" />}
+            label={t("nav.alerts")}
+          />
+        </div>
+
+        {tab === "forecast" && (
+          <>
+            {forecastQuery.isLoading ? (
+              <ForecastSkeleton label={t("weather.loading")} />
+            ) : forecastQuery.isError || !forecastQuery.data ? (
+              <div className="flex flex-col items-center justify-center gap-3 rounded-3xl border border-[var(--border)] bg-[var(--surface)] p-10 text-center">
+                <AlertTriangle className="h-8 w-8 text-amber-500" aria-hidden="true" />
+                <p className="text-sm font-medium">{t("weather.error")}</p>
+                <button
+                  type="button"
+                  onClick={() => void forecastQuery.refetch()}
+                  className="inline-flex items-center gap-2 rounded-xl bg-[var(--accent)] px-4 py-2 text-sm font-medium text-white transition-opacity hover:opacity-90"
+                >
+                  <RefreshCw className="h-4 w-4" />
+                  {t("weather.retry")}
+                </button>
+              </div>
+            ) : (
+              <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
+                <div className="flex flex-col gap-6 lg:col-span-8">
+                  <CurrentWeatherCard
+                    location={activeLocation}
+                    forecast={forecastQuery.data}
+                    units={units}
+                    timeFormat={timeFormat}
+                    isSaved={isLocationSaved(activeLocation)}
+                    isRefreshing={forecastQuery.isFetching}
+                    onToggleSave={() => toggleSavedLocation(activeLocation)}
+                    onRefresh={() => void forecastQuery.refetch()}
+                  />
+                  <HourlyForecast
+                    hourly={forecastQuery.data.hourly}
+                    units={units}
+                    timeFormat={timeFormat}
+                  />
+                </div>
+
+                <div className="lg:col-span-4">
+                  <DailyForecast
+                    daily={forecastQuery.data.daily}
+                    units={units}
+                    timeFormat={timeFormat}
+                  />
+                </div>
+              </div>
+            )}
+          </>
+        )}
+
+        {tab === "radar" && (
+          <div className="flex flex-col items-center justify-center gap-2 rounded-3xl border border-[var(--border)] bg-[var(--surface)] p-12 text-center">
+            <CloudRain className="h-8 w-8 text-[var(--accent)]" aria-hidden="true" />
+            <h2 className="text-lg font-semibold">{t("nav.radar")}</h2>
+            <p className="text-sm text-[var(--ink-muted)]">{t("nav.comingSoon")}</p>
+          </div>
+        )}
+
+        {tab === "alerts" && (
+          <div className="flex flex-col items-center justify-center gap-2 rounded-3xl border border-[var(--border)] bg-[var(--surface)] p-12 text-center">
+            <Bell className="h-8 w-8 text-[var(--accent)]" aria-hidden="true" />
+            <h2 className="text-lg font-semibold">{t("nav.alerts")}</h2>
+            <p className="text-sm text-[var(--ink-muted)]">{t("nav.comingSoon")}</p>
+          </div>
+        )}
+      </main>
+    </div>
+  );
+}
+
+function TabButton({
+  active,
+  onClick,
+  label,
+  icon,
+}: {
+  active: boolean;
+  onClick: () => void;
+  label: string;
+  icon?: React.ReactNode;
+}) {
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      className={`inline-flex items-center gap-1.5 rounded-xl px-3.5 py-2 text-sm font-medium transition-colors ${
+        active
+          ? "bg-[var(--ink)] text-[var(--surface)]"
+          : "bg-[var(--surface)] text-[var(--ink-muted)] border border-[var(--border)] hover:text-[var(--ink)]"
+      }`}
+    >
+      {icon}
+      <span>{label}</span>
+    </button>
+  );
+}
+
+function ForecastSkeleton({ label }: { label: string }) {
+  return (
+    <div className="grid grid-cols-1 gap-6 lg:grid-cols-12" aria-busy="true">
+      <div className="flex flex-col gap-6 lg:col-span-8">
+        <div className="flex h-64 items-center justify-center rounded-3xl border border-[var(--border)] bg-[var(--surface)]">
+          <div className="flex items-center gap-2 text-sm text-[var(--ink-muted)]">
+            <Loader2 className="h-5 w-5 animate-spin text-[var(--accent)]" />
+            <span>{label}</span>
           </div>
         </div>
-        <label className="flex items-center gap-2 text-sm">
-          <span className="sr-only">{t("lang.label")}</span>
-          <select
-            className="rounded-md border border-slate-300 bg-white px-2 py-1 dark:border-slate-700 dark:bg-slate-900"
-            value={normalizeLang(i18n.resolvedLanguage)}
-            onChange={(e) => void i18n.changeLanguage(e.target.value)}
-          >
-            {SUPPORTED_LANGS.map((l) => (
-              <option key={l} value={l}>
-                {LANG_NAMES[l]}
-              </option>
-            ))}
-          </select>
-        </label>
-      </header>
-
-      <main className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm dark:border-slate-800 dark:bg-slate-900">
-        <p
-          className={
-            health === "ok"
-              ? "text-emerald-600"
-              : health === "error"
-                ? "text-rose-600"
-                : "text-slate-500"
-          }
-        >
-          {t(`status.${health}`)}
-        </p>
-      </main>
+        <div className="h-60 animate-pulse rounded-3xl border border-[var(--border)] bg-[var(--surface)]" />
+      </div>
+      <div className="h-[32rem] animate-pulse rounded-3xl border border-[var(--border)] bg-[var(--surface)] lg:col-span-4" />
     </div>
   );
 }

@@ -1,5 +1,75 @@
 {
-  "app": { "title": "wh-radar", "tagline": "Current weather and forecast" },
+  "app": {
+    "title": "wh-radar",
+    "tagline": "Weather forecast & Telegram alerts"
+  },
   "lang": { "label": "Language" },
-  "status": { "checking": "Checking API…", "ok": "API is up", "error": "API unavailable" }
+  "search": {
+    "placeholder": "Search city…",
+    "useLocation": "My location",
+    "locating": "Locating…",
+    "searching": "Searching…",
+    "noResults": "No cities found",
+    "geoDenied": "Location access denied — pick a city manually",
+    "geoUnavailable": "Could not determine your location"
+  },
+  "locations": {
+    "saved": "Saved places",
+    "save": "Save place",
+    "remove": "Remove from saved",
+    "myLocation": "Current location",
+    "defaultHint": "Search a city or enable geolocation"
+  },
+  "controls": {
+    "units": "Units",
+    "metric": "°C, m/s",
+    "imperial": "°F, mph",
+    "theme": "Theme",
+    "themeAuto": "Auto",
+    "themeLight": "Light",
+    "themeDark": "Dark",
+    "timeFormat": "Time format",
+    "refresh": "Refresh"
+  },
+  "weather": {
+    "feelsLike": "Feels like {{temp}}",
+    "highLow": "H {{max}} · L {{min}}",
+    "wind": "Wind",
+    "gusts": "gusts {{val}}",
+    "humidity": "Humidity",
+    "pressure": "Pressure",
+    "uv": "UV index",
+    "cloudCover": "Cloud cover",
+    "precipitation": "Precipitation",
+    "airQuality": "Air quality (AQI)",
+    "pm25": "PM2.5 {{val}} µg/m³",
+    "sunrise": "Sunrise",
+    "sunset": "Sunset",
+    "updated": "Updated {{time}}",
+    "loading": "Loading forecast…",
+    "error": "Failed to load weather data",
+    "retry": "Retry",
+    "hourlyTitle": "48-Hour Forecast",
+    "dailyTitle": "14-Day Forecast",
+    "today": "Today",
+    "tomorrow": "Tomorrow",
+    "precipProb": "Precipitation chance",
+    "precipSum": "Precipitation",
+    "windMax": "Max wind",
+    "uvMax": "Max UV"
+  },
+  "aqi": {
+    "good": "Good",
+    "fair": "Fair",
+    "moderate": "Moderate",
+    "poor": "Poor",
+    "very_poor": "Very poor",
+    "extremely_poor": "Hazardous"
+  },
+  "nav": {
+    "forecast": "Forecast",
+    "radar": "Precipitation Radar",
+    "alerts": "Telegram Alerts",
+    "comingSoon": "Coming soon"
+  }
 }

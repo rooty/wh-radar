@@ -1,5 +1,75 @@
 {
-  "app": { "title": "wh-radar", "tagline": "Погода сейчас и прогноз" },
+  "app": {
+    "title": "wh-radar",
+    "tagline": "Погода и уведомления в Telegram"
+  },
   "lang": { "label": "Язык" },
-  "status": { "checking": "Проверка API…", "ok": "API работает", "error": "API недоступен" }
+  "search": {
+    "placeholder": "Поиск города…",
+    "useLocation": "Моё местоположение",
+    "locating": "Определение…",
+    "searching": "Поиск…",
+    "noResults": "Город не найден",
+    "geoDenied": "Нет доступа к геолокации — выберите город вручную",
+    "geoUnavailable": "Не удалось определить местоположение"
+  },
+  "locations": {
+    "saved": "Сохранённые места",
+    "save": "Сохранить место",
+    "remove": "Удалить из сохранённых",
+    "myLocation": "Текущее место",
+    "defaultHint": "Выберите город или разрешите геолокацию"
+  },
+  "controls": {
+    "units": "Единицы измерения",
+    "metric": "°C, м/с",
+    "imperial": "°F, mph",
+    "theme": "Тема",
+    "themeAuto": "Авто",
+    "themeLight": "Светлая",
+    "themeDark": "Тёмная",
+    "timeFormat": "Формат времени",
+    "refresh": "Обновить"
+  },
+  "weather": {
+    "feelsLike": "Ощущается как {{temp}}",
+    "highLow": "Макс {{max}} · Мин {{min}}",
+    "wind": "Ветер",
+    "gusts": "порывы до {{val}}",
+    "humidity": "Влажность",
+    "pressure": "Давление",
+    "uv": "УФ-индекс",
+    "cloudCover": "Облачность",
+    "precipitation": "Осадки",
+    "airQuality": "Воздух (AQI)",
+    "pm25": "PM2.5 {{val}} мкг/м³",
+    "sunrise": "Восход",
+    "sunset": "Закат",
+    "updated": "Обновлено {{time}}",
+    "loading": "Загрузка прогноза…",
+    "error": "Не удалось загрузить погоду",
+    "retry": "Повторить",
+    "hourlyTitle": "Прогноз на 48 часов",
+    "dailyTitle": "Прогноз на 14 дней",
+    "today": "Сегодня",
+    "tomorrow": "Завтра",
+    "precipProb": "Вероятность осадков",
+    "precipSum": "Осадки",
+    "windMax": "Ветер макс.",
+    "uvMax": "УФ макс."
+  },
+  "aqi": {
+    "good": "Отличный",
+    "fair": "Хороший",
+    "moderate": "Умеренный",
+    "poor": "Плохой",
+    "very_poor": "Очень плохой",
+    "extremely_poor": "Опасный"
+  },
+  "nav": {
+    "forecast": "Прогноз",
+    "radar": "Радар осадков",
+    "alerts": "Telegram-оповещения",
+    "comingSoon": "Скоро будет доступно"
+  }
 }

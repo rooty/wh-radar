@@ -1,5 +1,75 @@
 {
-  "app": { "title": "wh-radar", "tagline": "Pogoda teraz i prognoza" },
+  "app": {
+    "title": "wh-radar",
+    "tagline": "Pogoda i alerty w Telegramie"
+  },
   "lang": { "label": "Język" },
-  "status": { "checking": "Sprawdzanie API…", "ok": "API działa", "error": "API niedostępne" }
+  "search": {
+    "placeholder": "Szukaj miasta…",
+    "useLocation": "Moja lokalizacja",
+    "locating": "Lokalizowanie…",
+    "searching": "Szukanie…",
+    "noResults": "Nie znaleziono miasta",
+    "geoDenied": "Brak dostępu do lokalizacji — wybierz miasto ręcznie",
+    "geoUnavailable": "Nie udało się ustalić lokalizacji"
+  },
+  "locations": {
+    "saved": "Zapisane miejsca",
+    "save": "Zapisz miejsce",
+    "remove": "Usuń z zapisanych",
+    "myLocation": "Obecna lokalizacja",
+    "defaultHint": "Wyszukaj miasto lub włącz geolokalizację"
+  },
+  "controls": {
+    "units": "Jednostki",
+    "metric": "°C, m/s",
+    "imperial": "°F, mph",
+    "theme": "Motyw",
+    "themeAuto": "Auto",
+    "themeLight": "Jasny",
+    "themeDark": "Ciemny",
+    "timeFormat": "Format czasu",
+    "refresh": "Odśwież"
+  },
+  "weather": {
+    "feelsLike": "Odczuwalna {{temp}}",
+    "highLow": "Maks. {{max}} · Min. {{min}}",
+    "wind": "Wiatr",
+    "gusts": "porywy {{val}}",
+    "humidity": "Wilgotność",
+    "pressure": "Ciśnienie",
+    "uv": "Indeks UV",
+    "cloudCover": "Zachmurzenie",
+    "precipitation": "Opady",
+    "airQuality": "Jakość powietrza",
+    "pm25": "PM2.5 {{val}} µg/m³",
+    "sunrise": "Wschód",
+    "sunset": "Zachód",
+    "updated": "Zaktualizowano {{time}}",
+    "loading": "Ładowanie prognozy…",
+    "error": "Nie udało się pobrać pogody",
+    "retry": "Ponów",
+    "hourlyTitle": "Prognoza na 48 godzin",
+    "dailyTitle": "Prognoza na 14 dni",
+    "today": "Dzisiaj",
+    "tomorrow": "Jutro",
+    "precipProb": "Szansa opadów",
+    "precipSum": "Opady",
+    "windMax": "Maks. wiatr",
+    "uvMax": "Maks. UV"
+  },
+  "aqi": {
+    "good": "Bardzo dobra",
+    "fair": "Dobra",
+    "moderate": "Umiarkowana",
+    "poor": "Zła",
+    "very_poor": "Bardzo zła",
+    "extremely_poor": "Niebezpieczna"
+  },
+  "nav": {
+    "forecast": "Prognoza",
+    "radar": "Radar opadów",
+    "alerts": "Alerty Telegram",
+    "comingSoon": "Wkrótce"
+  }
 }

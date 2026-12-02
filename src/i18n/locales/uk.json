@@ -1,5 +1,75 @@
 {
-  "app": { "title": "wh-radar", "tagline": "Погода зараз і прогноз" },
+  "app": {
+    "title": "wh-radar",
+    "tagline": "Погода та сповіщення в Telegram"
+  },
   "lang": { "label": "Мова" },
-  "status": { "checking": "Перевірка API…", "ok": "API працює", "error": "API недоступний" }
+  "search": {
+    "placeholder": "Пошук міста…",
+    "useLocation": "Моє місцезнаходження",
+    "locating": "Визначення…",
+    "searching": "Пошук…",
+    "noResults": "Місто не знайдено",
+    "geoDenied": "Доступ до геолокації заборонено — оберіть місто вручну",
+    "geoUnavailable": "Не вдалося визначити місцезнаходження"
+  },
+  "locations": {
+    "saved": "Збережені місця",
+    "save": "Зберегти місце",
+    "remove": "Видалити зі збережених",
+    "myLocation": "Поточне місце",
+    "defaultHint": "Оберіть місто або дозвольте геолокацію"
+  },
+  "controls": {
+    "units": "Одиниці вимірювання",
+    "metric": "°C, м/с",
+    "imperial": "°F, mph",
+    "theme": "Тема",
+    "themeAuto": "Авто",
+    "themeLight": "Світла",
+    "themeDark": "Темна",
+    "timeFormat": "Формат часу",
+    "refresh": "Оновити"
+  },
+  "weather": {
+    "feelsLike": "Відчувається як {{temp}}",
+    "highLow": "Макс {{max}} · Мін {{min}}",
+    "wind": "Вітер",
+    "gusts": "пориви до {{val}}",
+    "humidity": "Вологість",
+    "pressure": "Тиск",
+    "uv": "УФ-індекс",
+    "cloudCover": "Хмарність",
+    "precipitation": "Опади",
+    "airQuality": "Повітря (AQI)",
+    "pm25": "PM2.5 {{val}} мкг/м³",
+    "sunrise": "Схід",
+    "sunset": "Захід",
+    "updated": "Оновлено {{time}}",
+    "loading": "Завантаження прогнозу…",
+    "error": "Не вдалося завантажити погоду",
+    "retry": "Повторити",
+    "hourlyTitle": "Прогноз на 48 годин",
+    "dailyTitle": "Прогноз на 14 днів",
+    "today": "Сьогодні",
+    "tomorrow": "Завтра",
+    "precipProb": "Імовірність опадів",
+    "precipSum": "Опади",
+    "windMax": "Макс. вітер",
+    "uvMax": "Макс. УФ"
+  },
+  "aqi": {
+    "good": "Відмінний",
+    "fair": "Добрий",
+    "moderate": "Помірний",
+    "poor": "Поганий",
+    "very_poor": "Дуже поганий",
+    "extremely_poor": "Небезпечний"
+  },
+  "nav": {
+    "forecast": "Прогноз",
+    "radar": "Радар опадів",
+    "alerts": "Сповіщення в Telegram",
+    "comingSoon": "Незабаром"
+  }
 }
