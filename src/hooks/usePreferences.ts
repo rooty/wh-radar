@@ -27,7 +27,10 @@ function loadPreferences(): UserPreferences {
     const parsed = JSON.parse(raw) as Partial<UserPreferences>;
     return {
       units: parsed.units === "imperial" ? "imperial" : "metric",
-      theme: parsed.theme === "light" || parsed.theme === "dark" ? parsed.theme : "auto",
+      theme:
+        parsed.theme === "light" || parsed.theme === "dark" || parsed.theme === "amber"
+          ? parsed.theme
+          : "auto",
       timeFormat: parsed.timeFormat === "12" ? "12" : "24",
       savedLocations:
         Array.isArray(parsed.savedLocations) && parsed.savedLocations.length > 0
@@ -66,8 +69,10 @@ export function usePreferences() {
     const media = window.matchMedia("(prefers-color-scheme: dark)");
 
     const applyTheme = () => {
-      const isDark = prefs.theme === "dark" || (prefs.theme === "auto" && media.matches);
+      const isAmber = prefs.theme === "amber";
+      const isDark = isAmber || prefs.theme === "dark" || (prefs.theme === "auto" && media.matches);
       root.classList.toggle("dark", isDark);
+      root.classList.toggle("theme-amber", isAmber);
     };
 
     applyTheme();

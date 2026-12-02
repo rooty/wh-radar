@@ -61,7 +61,7 @@ export function DailySummaryCard({ location, units }: DailySummaryCardProps) {
   return (
     <section className="rounded-3xl border border-[var(--border)] bg-[var(--surface)] p-5 shadow-xs sm:p-6">
       <div className="flex items-center gap-2">
-        <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-xl bg-sky-500/12 text-[var(--accent)]">
+        <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-xl bg-[var(--accent)]/14 text-[var(--accent)]">
           <Sparkles className="h-4 w-4" aria-hidden="true" />
         </span>
         <h2 className="text-sm font-semibold">{t("summary.title")}</h2>

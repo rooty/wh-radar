@@ -79,7 +79,7 @@ export function CurrentWeatherCard({
 
   return (
     <section
-      className={`rounded-3xl border p-6 shadow-sm transition-colors sm:p-7 ${heroClasses}`}
+      className={`wh-hero-card rounded-3xl border p-6 shadow-sm transition-colors sm:p-7 ${heroClasses}`}
     >
       <div className="flex flex-wrap items-start justify-between gap-4">
         <div>

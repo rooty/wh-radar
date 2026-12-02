@@ -247,7 +247,7 @@ export function AlertsPanel({ activeLocation, units }: AlertsPanelProps) {
       <div className="flex flex-col gap-6 lg:col-span-5">
       <section className="rounded-3xl border border-[var(--border)] bg-[var(--surface)] p-6 shadow-xs">
         <div className="flex items-start gap-3">
-          <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-2xl bg-sky-500/12 text-[var(--accent)]">
+          <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-2xl bg-[var(--accent)]/14 text-[var(--accent)]">
             <Send className="h-5 w-5" aria-hidden="true" />
           </span>
           <div>

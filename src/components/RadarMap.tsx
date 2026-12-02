@@ -91,7 +91,7 @@ export function RadarMap({ activeLocation, theme, timeFormat }: RadarMapProps) {
       radius: 7,
       color: "#ffffff",
       weight: 2,
-      fillColor: "#0b6ef6",
+      fillColor: theme === "amber" ? "#f97316" : "#0b6ef6",
       fillOpacity: 1,
     }).addTo(map);
     markerRef.current = marker;
@@ -113,7 +113,8 @@ export function RadarMap({ activeLocation, theme, timeFormat }: RadarMapProps) {
     if (!map || !marker) return;
     map.setView([activeLocation.lat, activeLocation.lon], map.getZoom(), { animate: true });
     marker.setLatLng([activeLocation.lat, activeLocation.lon]);
-  }, [activeLocation.lat, activeLocation.lon]);
+    marker.setStyle({ fillColor: theme === "amber" ? "#f97316" : "#0b6ef6" });
+  }, [activeLocation.lat, activeLocation.lon, theme]);
 
   // Смена подложки при переключении светлой/тёмной темы
   useEffect(() => {

@@ -1,6 +1,6 @@
 import type { Units } from "../../shared/weather";
 
-export type ThemeMode = "auto" | "light" | "dark";
+export type ThemeMode = "auto" | "light" | "dark" | "amber";
 export type TimeFormat = "24" | "12";
 
 export interface SavedLocation {

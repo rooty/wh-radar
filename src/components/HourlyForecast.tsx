@@ -184,7 +184,7 @@ export function HourlyForecast({ hourly, units, timeFormat }: HourlyForecastProp
               onClick={() => setSelectedIndex(idx)}
               className={`flex w-16 shrink-0 flex-col items-center gap-1.5 rounded-2xl border px-2 py-2.5 text-xs tabular-nums transition-colors ${
                 isSelected
-                  ? "border-[var(--accent)] bg-sky-500/10 text-[var(--ink)]"
+                  ? "border-[var(--accent)] bg-[var(--accent)]/12 text-[var(--ink)]"
                   : "border-transparent bg-[var(--surface-muted)] text-[var(--ink)] hover:border-[var(--border)]"
               }`}
             >

@@ -1,5 +1,5 @@
 import { useQueries } from "@tanstack/react-query";
-import { Columns2, Monitor, Moon, Radio, Sun, X } from "lucide-react";
+import { Columns2, Flame, Monitor, Moon, Radio, Sun, X } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { SUPPORTED_LANGS, normalizeLang } from "../../shared/i18n";
 import { formatTemp } from "../../shared/units";
@@ -56,25 +56,28 @@ export function TopBar({
   });
 
   const cycleTheme = () => {
-    const order: ThemeMode[] = ["auto", "light", "dark"];
+    const order: ThemeMode[] = ["auto", "light", "dark", "amber"];
     const next = order[(order.indexOf(theme) + 1) % order.length] ?? "auto";
     onChangeTheme(next);
   };
 
-  const ThemeIcon = theme === "light" ? Sun : theme === "dark" ? Moon : Monitor;
+  const ThemeIcon =
+    theme === "light" ? Sun : theme === "dark" ? Moon : theme === "amber" ? Flame : Monitor;
   const themeTitle =
     theme === "light"
       ? t("controls.themeLight")
       : theme === "dark"
         ? t("controls.themeDark")
-        : t("controls.themeAuto");
+        : theme === "amber"
+          ? t("controls.themeAmber")
+          : t("controls.themeAuto");
 
   return (
     <header className="border-b border-[var(--border)] bg-[var(--surface)]/85 backdrop-blur-md sticky top-0 z-30">
       <div className="mx-auto flex max-w-6xl flex-col gap-3 px-4 py-3 sm:px-6">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div className="flex items-center gap-2.5">
-            <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-sky-500/15 text-[var(--accent)]">
+            <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-[var(--accent)]/15 text-[var(--accent)]">
               <Radio className="h-5 w-5" aria-hidden="true" />
             </span>
             <div>
@@ -149,7 +152,7 @@ export function TopBar({
                   key={loc.id}
                   className={`group inline-flex shrink-0 items-center rounded-lg border text-xs transition-colors ${
                     active
-                      ? "border-[var(--accent)] bg-sky-500/12 font-semibold text-[var(--accent)]"
+                      ? "border-[var(--accent)] bg-[var(--accent)]/14 font-semibold text-[var(--accent)]"
                       : "border-[var(--border)] bg-[var(--surface-muted)] text-[var(--ink-muted)] hover:text-[var(--ink)]"
                   }`}
                 >
