@@ -149,6 +149,13 @@ const CLOTHING_LABEL: Record<Lang, string> = {
   pl: "Jak się ubrać na dzień",
 };
 
+const ALLERGENS_LABEL: Record<Lang, string> = {
+  ru: "Пыль и аллергены",
+  en: "Dust & allergens",
+  uk: "Пил та алергени",
+  pl: "Pył i alergeny",
+};
+
 export function evaluateAlertRule(
   rule: AlertEvalInput,
   forecast: ForecastData,
@@ -340,7 +347,7 @@ export async function runScheduledAlerts(
   const cellNeedsAq = new Map<string, boolean>();
   for (const r of rows.results) {
     const key = `${roundCoord(r.lat, 1)},${roundCoord(r.lon, 1)}`;
-    if (r.type === "pollen") cellNeedsAq.set(key, true);
+    if (r.type === "pollen" || r.type === "daily_summary") cellNeedsAq.set(key, true);
     else if (!cellNeedsAq.has(key)) cellNeedsAq.set(key, false);
   }
 
@@ -437,7 +444,11 @@ export async function runScheduledAlerts(
           env,
           { fetchImpl },
         );
-        return `${item.line}\n🧥 <b>${CLOTHING_LABEL[group.lang]}:</b> ${escapeHtml(summaryRes.sections.dayClothing)}`;
+        return [
+          item.line,
+          `🧥 <b>${CLOTHING_LABEL[group.lang]}:</b> ${escapeHtml(summaryRes.sections.dayClothing)}`,
+          `🌿 <b>${ALLERGENS_LABEL[group.lang]}:</b> ${escapeHtml(summaryRes.sections.airAllergens)}`,
+        ].join("\n");
       }),
     );
     const text = [header, ...lines].join("\n");

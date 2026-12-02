@@ -204,6 +204,14 @@ describe("alert evaluation and cron", () => {
     const sentPayloads: Array<{ chat_id: number; text: string }> = [];
     const mockFetch: typeof fetch = async (input, init) => {
       const url = typeof input === "string" ? input : input instanceof URL ? input.toString() : input.url;
+      if (url.includes("air-quality-api.open-meteo.com")) {
+        return new Response(
+          JSON.stringify({
+            current: { european_aqi: 45, us_aqi: 55, pm2_5: 18, pm10: 25, birch_pollen: 12 },
+          }),
+          { status: 200 },
+        );
+      }
       if (url.includes("api.open-meteo.com")) {
         return new Response(
           JSON.stringify({
@@ -404,6 +412,14 @@ describe("alert evaluation and cron", () => {
     let sentText = "";
     const mockFetch: typeof fetch = async (input, init) => {
       const url = typeof input === "string" ? input : input instanceof URL ? input.toString() : input.url;
+      if (url.includes("air-quality-api.open-meteo.com")) {
+        return new Response(
+          JSON.stringify({
+            current: { european_aqi: 45, us_aqi: 55, pm2_5: 18, pm10: 25, birch_pollen: 12 },
+          }),
+          { status: 200 },
+        );
+      }
       if (url.includes("api.open-meteo.com")) {
         return new Response(
           JSON.stringify({
@@ -471,5 +487,7 @@ describe("alert evaluation and cron", () => {
     expect(sentText).toContain("Warszawa");
     expect(sentText).toContain("Як одягатися на день");
     expect(sentText).toContain("Одягніть теплу куртку");
+    expect(sentText).toContain("Пил та алергени");
+    expect(sentText).toContain("Повітря нормальне");
   });
 });
