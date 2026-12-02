@@ -15,6 +15,12 @@ export interface AppDeps {
 export function createApp(deps: AppDeps = {}) {
   const app = new Hono<{ Bindings: Env }>().basePath("/api");
 
+  app.use("*", async (c, next) => {
+    await next();
+    c.header("X-Content-Type-Options", "nosniff");
+    c.header("Referrer-Policy", "strict-origin-when-cross-origin");
+  });
+
   app.get("/health", async (c) => {
     let db = "unknown";
     try {

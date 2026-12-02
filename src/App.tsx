@@ -1,15 +1,18 @@
 import { AlertTriangle, Bell, CloudRain, Loader2, RefreshCw } from "lucide-react";
-import { useEffect, useState } from "react";
+import { lazy, Suspense, useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { normalizeLang } from "../shared/i18n";
-import { AlertsPanel } from "./components/AlertsPanel";
 import { CurrentWeatherCard } from "./components/CurrentWeatherCard";
 import { DailyForecast } from "./components/DailyForecast";
 import { HourlyForecast } from "./components/HourlyForecast";
-import { RadarMap } from "./components/RadarMap";
 import { TopBar } from "./components/TopBar";
 import { usePreferences } from "./hooks/usePreferences";
 import { useForecastQuery } from "./hooks/useWeatherQueries";
+
+const RadarMap = lazy(() => import("./components/RadarMap").then((m) => ({ default: m.RadarMap })));
+const AlertsPanel = lazy(() =>
+  import("./components/AlertsPanel").then((m) => ({ default: m.AlertsPanel })),
+);
 
 type ActiveTab = "forecast" | "radar" | "alerts";
 
@@ -129,10 +132,16 @@ export default function App() {
         )}
 
         {tab === "radar" && (
-          <RadarMap activeLocation={activeLocation} theme={theme} timeFormat={timeFormat} />
+          <Suspense fallback={<TabFallback />}>
+            <RadarMap activeLocation={activeLocation} theme={theme} timeFormat={timeFormat} />
+          </Suspense>
         )}
 
-        {tab === "alerts" && <AlertsPanel activeLocation={activeLocation} units={units} />}
+        {tab === "alerts" && (
+          <Suspense fallback={<TabFallback />}>
+            <AlertsPanel activeLocation={activeLocation} units={units} />
+          </Suspense>
+        )}
       </main>
     </div>
   );
@@ -162,6 +171,14 @@ function TabButton({
       {icon}
       <span>{label}</span>
     </button>
+  );
+}
+
+function TabFallback() {
+  return (
+    <div className="flex h-64 items-center justify-center rounded-3xl border border-[var(--border)] bg-[var(--surface)]">
+      <Loader2 className="h-6 w-6 animate-spin text-[var(--accent)]" />
+    </div>
   );
 }
 
