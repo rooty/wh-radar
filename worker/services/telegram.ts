@@ -1,5 +1,6 @@
+import { BOT_COMMANDS } from "../../shared/botCommands";
 import { BOT_COPY, formatBotNow, formatBotToday, formatBotWeek } from "../../shared/botI18n";
-import { normalizeLang, type Lang } from "../../shared/i18n";
+import { SUPPORTED_LANGS, normalizeLang, type Lang } from "../../shared/i18n";
 import { formatTemp, formatWind } from "../../shared/units";
 import type { Units } from "../../shared/weather";
 import { describeWmoCode } from "../../shared/wmo";
@@ -126,6 +127,36 @@ function encodeSaveLocCallback(lat: number, lon: number, name: string): string {
     used += chBytes;
   }
   return prefix + result;
+}
+
+export async function syncBotCommandsToTelegram(
+  token: string,
+  fetchImpl: typeof fetch = fetch,
+): Promise<boolean> {
+  for (const lang of SUPPORTED_LANGS) {
+    const commands = BOT_COMMANDS.map((c) => ({
+      command: c.command,
+      description: c.descriptions[lang].slice(0, 256),
+    }));
+    const res = await callTelegramApi(
+      token,
+      "setMyCommands",
+      { commands, language_code: lang },
+      fetchImpl,
+    );
+    if (!res.ok) return false;
+  }
+  const defaultCommands = BOT_COMMANDS.map((c) => ({
+    command: c.command,
+    description: c.descriptions.en.slice(0, 256),
+  }));
+  const defaultRes = await callTelegramApi(
+    token,
+    "setMyCommands",
+    { commands: defaultCommands },
+    fetchImpl,
+  );
+  return defaultRes.ok;
 }
 
 function buildSettingsKeyboard(lang: Lang, units: Units): TelegramInlineButton[][] {

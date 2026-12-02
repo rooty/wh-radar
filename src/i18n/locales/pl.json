@@ -98,7 +98,10 @@
     "emptyRules": "Brak reguł alertów. Dodaj pierwszą powyżej.",
     "deleteRule": "Usuń regułę",
     "quietBadge": "Cisza {{from}}–{{to}}",
-    "leadBadge": "{{hours}} godz. przed"
+    "leadBadge": "{{hours}} godz. przed",
+    "commandsTitle": "Komendy bota Telegram",
+    "commandsHint": "Możesz też wysłać nazwę miasta, lokalizację GPS lub użyć trybu inline: @{{bot}} Warszawa",
+    "copied": "Skopiowano"
   },
   "radar": {
     "title": "Radar opadów",

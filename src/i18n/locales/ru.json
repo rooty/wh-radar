@@ -98,7 +98,10 @@
     "emptyRules": "Правил пока нет. Добавьте первое выше.",
     "deleteRule": "Удалить правило",
     "quietBadge": "Тихо {{from}}–{{to}}",
-    "leadBadge": "за {{hours}} ч"
+    "leadBadge": "за {{hours}} ч",
+    "commandsTitle": "Команды Telegram-бота",
+    "commandsHint": "Отправьте боту название города, геолокацию или используйте inline-режим: @{{bot}} Варшава",
+    "copied": "Скопировано"
   },
   "radar": {
     "title": "Радар осадков",

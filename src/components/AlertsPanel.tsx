@@ -1,12 +1,15 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   Bell,
+  Check,
   CheckCircle2,
+  Copy,
   ExternalLink,
   Loader2,
   Plus,
   RefreshCw,
   Send,
+  Terminal,
   Trash2,
   Unlink,
 } from "lucide-react";
@@ -19,6 +22,7 @@ import {
   type AlertRuleDTO,
   type AlertType,
 } from "../../shared/alerts";
+import { BOT_COMMANDS } from "../../shared/botCommands";
 import { normalizeLang } from "../../shared/i18n";
 import { convertTemp, convertWind, formatTemp, formatWind } from "../../shared/units";
 import type { Units } from "../../shared/weather";
@@ -63,6 +67,7 @@ export function AlertsPanel({ activeLocation, units }: AlertsPanelProps) {
 
   const [linkUrl, setLinkUrl] = useState<string | null>(null);
   const [testNotice, setTestNotice] = useState<{ ok: boolean; text: string } | null>(null);
+  const [copiedCmd, setCopiedCmd] = useState<string | null>(null);
 
   // Форма создания правила
   const [type, setType] = useState<AlertType>("precip");
@@ -187,7 +192,15 @@ export function AlertsPanel({ activeLocation, units }: AlertsPanelProps) {
   });
 
   const tg = meQuery.data?.telegram;
+  const botUsername = tg?.botUsername || "wh_radar_bot";
   const rules = rulesQuery.data?.rules ?? [];
+
+  const copyCommand = (cmd: string) => {
+    const text = `/${cmd}`;
+    void navigator.clipboard?.writeText(text).catch(() => {});
+    setCopiedCmd(cmd);
+    window.setTimeout(() => setCopiedCmd((prev) => (prev === cmd ? null : prev)), 1500);
+  };
 
   const thresholdUnit =
     type === "precip"
@@ -230,8 +243,9 @@ export function AlertsPanel({ activeLocation, units }: AlertsPanelProps) {
 
   return (
     <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
-      {/* Подключение Telegram */}
-      <section className="rounded-3xl border border-[var(--border)] bg-[var(--surface)] p-6 shadow-xs lg:col-span-5">
+      {/* Подключение Telegram и список команд */}
+      <div className="flex flex-col gap-6 lg:col-span-5">
+      <section className="rounded-3xl border border-[var(--border)] bg-[var(--surface)] p-6 shadow-xs">
         <div className="flex items-start gap-3">
           <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-2xl bg-sky-500/12 text-[var(--accent)]">
             <Send className="h-5 w-5" aria-hidden="true" />
@@ -343,6 +357,51 @@ export function AlertsPanel({ activeLocation, units }: AlertsPanelProps) {
           )}
         </div>
       </section>
+
+      <section className="rounded-3xl border border-[var(--border)] bg-[var(--surface)] p-6 shadow-xs">
+        <div className="flex items-center gap-2">
+          <Terminal className="h-4 w-4 text-[var(--accent)]" aria-hidden="true" />
+          <h3 className="text-base font-semibold">{t("alerts.commandsTitle")}</h3>
+        </div>
+        <p className="mt-1 text-xs text-[var(--ink-muted)]">
+          {t("alerts.commandsHint", { bot: botUsername })}
+        </p>
+
+        <ul className="mt-4 divide-y divide-[var(--border)]">
+          {BOT_COMMANDS.map((item) => {
+            const isCopied = copiedCmd === item.command;
+            return (
+              <li
+                key={item.command}
+                className="flex items-start justify-between gap-3 py-2.5 first:pt-0 last:pb-0"
+              >
+                <div className="min-w-0">
+                  <code className="rounded-md bg-[var(--surface-muted)] px-2 py-0.5 text-xs font-semibold text-[var(--accent)]">
+                    /{item.command}
+                  </code>
+                  <p className="mt-1 text-xs text-[var(--ink-muted)]">
+                    {item.descriptions[lang]}
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => copyCommand(item.command)}
+                  title={`/${item.command}`}
+                  aria-label={`/${item.command}`}
+                  className="shrink-0 rounded-lg p-1.5 text-[var(--ink-muted)] hover:bg-[var(--surface-muted)] hover:text-[var(--ink)]"
+                >
+                  {isCopied ? (
+                    <Check className="h-3.5 w-3.5 text-emerald-500" />
+                  ) : (
+                    <Copy className="h-3.5 w-3.5" />
+                  )}
+                </button>
+              </li>
+            );
+          })}
+        </ul>
+      </section>
+      </div>
 
       {/* Создание и список правил */}
       <section className="flex flex-col gap-6 lg:col-span-7">

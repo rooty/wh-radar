@@ -98,7 +98,10 @@
     "emptyRules": "Правил поки немає. Додайте перше вище.",
     "deleteRule": "Видалити правило",
     "quietBadge": "Тихо {{from}}–{{to}}",
-    "leadBadge": "за {{hours}} год"
+    "leadBadge": "за {{hours}} год",
+    "commandsTitle": "Команди Telegram-бота",
+    "commandsHint": "Надішліть боту назву міста, геолокацію або використовуйте inline-режим: @{{bot}} Київ",
+    "copied": "Скопійовано"
   },
   "radar": {
     "title": "Радар опадів",

@@ -4,6 +4,7 @@ import { createLinkToken, unlinkTelegram } from "../services/db";
 import { getOrCreateSessionUserId, verifyWebhookSecret } from "../services/session";
 import {
   handleTelegramUpdate,
+  syncBotCommandsToTelegram,
   type TelegramDeps,
   type TelegramUpdate,
 } from "../services/telegram";
@@ -51,6 +52,22 @@ export function createTelegramRoutes(deps: TelegramDeps = {}) {
     }
 
     return c.json({ ok: true });
+  });
+
+  router.post("/telegram/sync-commands", async (c) => {
+    const expected = c.env.CRON_SECRET || c.env.TELEGRAM_WEBHOOK_SECRET;
+    if (!expected) return c.json({ error: "secret_not_configured" }, 503);
+    const provided =
+      c.req.header("X-Cron-Secret") ||
+      c.req.header("Authorization")?.replace(/^Bearer\s+/i, "");
+    if (!verifyWebhookSecret(provided, expected)) {
+      return c.json({ error: "unauthorized" }, 401);
+    }
+    if (!c.env.TELEGRAM_BOT_TOKEN) {
+      return c.json({ error: "bot_token_missing" }, 503);
+    }
+    const ok = await syncBotCommandsToTelegram(c.env.TELEGRAM_BOT_TOKEN, deps.fetchImpl);
+    return c.json({ ok }, ok ? 200 : 502);
   });
 
   return router;

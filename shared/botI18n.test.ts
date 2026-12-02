@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
+import { BOT_COMMANDS } from "./botCommands";
+import { BOT_COPY, escapeHtml, formatBotNow, formatBotToday, formatBotWeek } from "./botI18n";
 import type { ForecastData } from "./weather";
-import { escapeHtml, formatBotNow, formatBotToday, formatBotWeek } from "./botI18n";
 
 const SAMPLE_FORECAST: ForecastData = {
   location: { lat: 52.23, lon: 21.01, timezone: "Europe/Warsaw", utcOffsetSeconds: 3600 },
@@ -71,5 +72,14 @@ describe("botI18n formatters", () => {
     const weekPl = formatBotWeek("Warszawa", SAMPLE_FORECAST, "pl", "metric");
     expect(weekPl).toContain("<b>Warszawa</b> — na 7 dni");
     expect(weekPl).toContain("02.12");
+  });
+
+  it("includes all bot commands in /help and /start across all 4 languages", () => {
+    for (const lang of ["ru", "en", "uk", "pl"] as const) {
+      for (const cmd of BOT_COMMANDS) {
+        expect(BOT_COPY[lang].welcome).toContain(`/${cmd.command}`);
+        expect(BOT_COPY[lang].helpText).toContain(`/${cmd.command}`);
+      }
+    }
   });
 });

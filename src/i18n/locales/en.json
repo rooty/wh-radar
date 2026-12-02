@@ -98,7 +98,10 @@
     "emptyRules": "No alert rules yet. Create one above.",
     "deleteRule": "Delete rule",
     "quietBadge": "Quiet {{from}}–{{to}}",
-    "leadBadge": "{{hours}}h ahead"
+    "leadBadge": "{{hours}}h ahead",
+    "commandsTitle": "Telegram Bot Commands",
+    "commandsHint": "You can also send a city name, share GPS location, or use inline mode: @{{bot}} Warsaw",
+    "copied": "Copied"
   },
   "radar": {
     "title": "Precipitation Radar",

@@ -1,3 +1,4 @@
+import { formatBotCommandLines } from "./botCommands";
 import type { Lang } from "./i18n";
 import { formatPrecip, formatPressure, formatTemp, formatWind, formatWindDirection } from "./units";
 import type { ForecastData, Units } from "./weather";
@@ -35,7 +36,7 @@ interface BotCopy {
 export const BOT_COPY: Record<Lang, BotCopy> = {
   ru: {
     welcome:
-      "Привет! Я бот <b>wh-radar</b>.\nОтправьте название города или геопозицию, чтобы узнать погоду.\n\nКоманды:\n/now — погода сейчас\n/today — прогноз на сегодня\n/week — на 7 дней\n/alerts — правила оповещений\n/settings — язык и единицы\n/stop — отключить все оповещения",
+      `Привет! Я бот <b>wh-radar</b>.\nОтправьте название города или геопозицию, чтобы узнать погоду.\n\nКоманды:\n${formatBotCommandLines("ru")}`,
     linkedOk: "✅ Telegram подключён к вашему профилю wh-radar!",
     linkExpired: "⚠️ Ссылка для подключения устарела или уже использована. Создайте новую на сайте.",
     noLocation: "Сначала отправьте название города (например, <code>Варшава</code>) или свою геопозицию 📍.",
@@ -57,11 +58,11 @@ export const BOT_COPY: Record<Lang, BotCopy> = {
     alertsTitle: "🔔 <b>Ваши оповещения</b> (нажмите для вкл/выкл):",
     stoppedAll: "🔕 Все оповещения отключены. Включить их можно командой /alerts или на сайте.",
     helpText:
-      "Отправьте название города или геолокацию.\nКоманды: /now, /today, /week, /alerts, /settings, /stop",
+      `Отправьте название города или геолокацию 📍, либо используйте inline-режим в любом чате (<code>@wh_radar_bot Варшава</code>).\n\n<b>Команды:</b>\n${formatBotCommandLines("ru")}`,
   },
   en: {
     welcome:
-      "Hi! I am the <b>wh-radar</b> bot.\nSend a city name or share your location to get the forecast.\n\nCommands:\n/now — current weather\n/today — today's hourly forecast\n/week — 7-day forecast\n/alerts — alert rules\n/settings — language & units\n/stop — pause all alerts",
+      `Hi! I am the <b>wh-radar</b> bot.\nSend a city name or share your location to get the forecast.\n\nCommands:\n${formatBotCommandLines("en")}`,
     linkedOk: "✅ Telegram has been linked to your wh-radar profile!",
     linkExpired: "⚠️ This link has expired or was already used. Generate a new one on the website.",
     noLocation: "Send a city name (e.g. <code>Warsaw</code>) or share your location 📍 first.",
@@ -82,11 +83,12 @@ export const BOT_COPY: Record<Lang, BotCopy> = {
     alertsEmpty: "You have no alert rules yet. Configure them on the wh-radar website.",
     alertsTitle: "🔔 <b>Your alerts</b> (tap to toggle):",
     stoppedAll: "🔕 All alerts have been paused. Re-enable them via /alerts or on the website.",
-    helpText: "Send a city name or location.\nCommands: /now, /today, /week, /alerts, /settings, /stop",
+    helpText:
+      `Send a city name or location 📍, or use inline mode in any chat (<code>@wh_radar_bot Warsaw</code>).\n\n<b>Commands:</b>\n${formatBotCommandLines("en")}`,
   },
   uk: {
     welcome:
-      "Привіт! Я бот <b>wh-radar</b>.\nНадішліть назву міста або геолокацію, щоб дізнатися погоду.\n\nКоманди:\n/now — погода зараз\n/today — прогноз на сьогодні\n/week — на 7 днів\n/alerts — правила сповіщень\n/settings — мова та одиниці\n/stop — вимкнути всі сповіщення",
+      `Привіт! Я бот <b>wh-radar</b>.\nНадішліть назву міста або геолокацію, щоб дізнатися погоду.\n\nКоманди:\n${formatBotCommandLines("uk")}`,
     linkedOk: "✅ Telegram підключено до вашого профілю wh-radar!",
     linkExpired: "⚠️ Посилання застаріло або вже використане. Створіть нове на сайті.",
     noLocation: "Спочатку надішліть назву міста (наприклад, <code>Київ</code>) або свою геолокацію 📍.",
@@ -108,11 +110,11 @@ export const BOT_COPY: Record<Lang, BotCopy> = {
     alertsTitle: "🔔 <b>Ваші сповіщення</b> (натисніть, щоб увімк/вимк):",
     stoppedAll: "🔕 Усі сповіщення вимкнено. Увімкнути можна командою /alerts або на сайті.",
     helpText:
-      "Надішліть назву міста або геолокацію.\nКоманди: /now, /today, /week, /alerts, /settings, /stop",
+      `Надішліть назву міста або геолокацію 📍, або використовуйте inline-режим у будь-якому чаті (<code>@wh_radar_bot Київ</code>).\n\n<b>Команди:</b>\n${formatBotCommandLines("uk")}`,
   },
   pl: {
     welcome:
-      "Cześć! Jestem botem <b>wh-radar</b>.\nWyślij nazwę miasta lub lokalizację, aby sprawdzić pogodę.\n\nKomendy:\n/now — pogoda teraz\n/today — prognoza godzinowa\n/week — na 7 dni\n/alerts — reguły alertów\n/settings — język i jednostki\n/stop — wyłącz wszystkie alerty",
+      `Cześć! Jestem botem <b>wh-radar</b>.\nWyślij nazwę miasta lub lokalizację, aby sprawdzić pogodę.\n\nKomendy:\n${formatBotCommandLines("pl")}`,
     linkedOk: "✅ Telegram został połączony z Twoim profilem wh-radar!",
     linkExpired: "⚠️ Link wygasł lub został już użyty. Wygeneruj nowy na stronie.",
     noLocation: "Najpierw wyślij nazwę miasta (np. <code>Warszawa</code>) lub lokalizację 📍.",
@@ -134,7 +136,7 @@ export const BOT_COPY: Record<Lang, BotCopy> = {
     alertsTitle: "🔔 <b>Twoje alerty</b> (kliknij, aby przełączyć):",
     stoppedAll: "🔕 Wszystkie alerty wyłączone. Włącz je ponownie przez /alerts lub na stronie.",
     helpText:
-      "Wyślij nazwę miasta lub lokalizację.\nKomendy: /now, /today, /week, /alerts, /settings, /stop",
+      `Wyślij nazwę miasta lub lokalizację 📍, albo użyj trybu inline w dowolnym czacie (<code>@wh_radar_bot Warszawa</code>).\n\n<b>Komendy:</b>\n${formatBotCommandLines("pl")}`,
   },
 };
 
