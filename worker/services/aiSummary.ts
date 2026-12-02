@@ -110,11 +110,28 @@ function buildPrompt(forecast: ForecastData, cityName: string, lang: Lang, units
   }));
 
   return [
-    `Write a concise 2-sentence weather briefing in ${LANG_NAME[lang]} for ${cityName}.`,
-    `Focus on practical advice (clothing, umbrella, wind, frost/AQI if notable). Plain text only, no markdown.`,
+    `Write a concise 2-sentence weather briefing ONLY in ${LANG_NAME[lang]} for ${cityName}.`,
+    `Output ONLY the 2 sentences, no intro phrase, no markdown, no emojis.`,
+    `Give practical advice (clothing, umbrella, wind, frost/AQI if notable).`,
     `Data: now=${formatTemp(forecast.current.temperature, units)} (feels ${formatTemp(forecast.current.apparentTemperature, units)}), ${wmo.label}, today=${today ? `${formatTemp(today.tempMin, units)}..${formatTemp(today.tempMax, units)}` : "n/a"}, AQI=${forecast.airQuality?.europeanAqi ?? "n/a"}, frostRisk=${Boolean(forecast.garden?.frostRisk)}.`,
     `Next12h=${JSON.stringify(next12)}`,
   ].join("\n");
+}
+
+function extractAiText(raw: unknown): string | undefined {
+  if (!raw || typeof raw !== "object") return undefined;
+  const obj = raw as {
+    response?: unknown;
+    choices?: Array<{ message?: { content?: unknown } }>;
+  };
+  if (typeof obj.response === "string" && obj.response.trim()) {
+    return obj.response.trim();
+  }
+  const choice = obj.choices?.[0]?.message?.content;
+  if (typeof choice === "string" && choice.trim()) {
+    return choice.trim();
+  }
+  return undefined;
 }
 
 export async function generateDailySummary(
@@ -140,15 +157,20 @@ export async function generateDailySummary(
 
   if (env.AI) {
     try {
-      const model = env.AI_MODEL || "@cf/meta/llama-3.1-8b-instruct";
+      const model = env.AI_MODEL || "@cf/meta/llama-3.1-8b-instruct-fp8";
       const aiRes = await env.AI.run(model, {
         messages: [
-          { role: "system", content: "You are a concise, practical meteorologist." },
+          {
+            role: "system",
+            content:
+              "You are a concise, practical meteorologist. Respond directly in the requested language without preambles.",
+          },
           { role: "user", content: prompt },
         ],
         max_tokens: 180,
+        temperature: 0.3,
       });
-      const text = aiRes?.response?.trim();
+      const text = extractAiText(aiRes);
       if (text) {
         result = { summary: text, source: "workers-ai" };
       }

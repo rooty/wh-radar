@@ -28,7 +28,12 @@
 
   "vars": {
     "TELEGRAM_BOT_USERNAME": "wh_radar_bot",
-    "APP_ORIGIN": "https://wh-radar.blackrooty.workers.dev"
+    "APP_ORIGIN": "https://wh-radar.blackrooty.workers.dev",
+    "AI_MODEL": "@cf/meta/llama-3.1-8b-instruct-fp8"
+  },
+
+  "ai": {
+    "binding": "AI"
   },
   // Секреты (wrangler secret put ...):
   //   TELEGRAM_BOT_TOKEN, TELEGRAM_WEBHOOK_SECRET, SESSION_SECRET
