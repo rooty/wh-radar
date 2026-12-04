@@ -1,5 +1,12 @@
 import { BOT_COMMANDS } from "../../shared/botCommands";
-import { BOT_COPY, formatBotNow, formatBotToday, formatBotWeek } from "../../shared/botI18n";
+import {
+  BOT_COPY,
+  formatBotEnergyReport,
+  formatBotHomeReport,
+  formatBotNow,
+  formatBotToday,
+  formatBotWeek,
+} from "../../shared/botI18n";
 import { SUPPORTED_LANGS, normalizeLang, type Lang } from "../../shared/i18n";
 import { formatTemp, formatWind } from "../../shared/units";
 import type { Units } from "../../shared/weather";
@@ -16,7 +23,8 @@ import {
   type UserRow,
 } from "./db";
 import { reverseGeocode, searchCities } from "./geocode";
-import { getFreshIndoorForBot } from "./indoor";
+import { getFreshIndoorForBot, getLatestIndoorAnyAge } from "./indoor";
+import { getTauronSummary } from "./tauron";
 import { fetchForecast } from "./weather";
 
 export interface TelegramInlineButton {
@@ -496,6 +504,18 @@ export async function handleTelegramUpdate(
 
   if (cmd === "/help") {
     await sendReply(copy.helpText);
+    return;
+  }
+
+  if (cmd === "/home") {
+    const device = await getLatestIndoorAnyAge(env.DB);
+    await sendReply(formatBotHomeReport(device, user.lang, user.units));
+    return;
+  }
+
+  if (cmd === "/energy") {
+    const summary = await getTauronSummary(env.DB);
+    await sendReply(formatBotEnergyReport(summary, user.lang));
     return;
   }
 

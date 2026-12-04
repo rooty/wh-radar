@@ -21,8 +21,9 @@ describe("energy routes (Tauron)", () => {
 
     const rows = [
       { ts: "2026-11-30T10:00:00", consumed: 2.5, produced: 0 },
+      // 2026-12-01 — вторник: 00:00 off-peak, 10:00 peak
       { ts: "2026-12-01T00:00:00", consumed: 0.6, produced: 0 },
-      { ts: "2026-12-01T01:00:00", consumed: 0.9, produced: 0 },
+      { ts: "2026-12-01T10:00:00", consumed: 0.9, produced: 0 },
     ];
 
     const unauth = await app.request(
@@ -59,6 +60,8 @@ describe("energy routes (Tauron)", () => {
       last7DaysConsumed: number;
       currentMonthConsumed: number;
       prevMonthConsumed: number;
+      monthlySeries: Array<{ ym: string; consumed: number }>;
+      currentMonthZones: { peakKwh: number; offPeakKwh: number };
       totalRows: number;
       latestDayHours: Array<{ hour: string; consumed: number }>;
     };
@@ -68,10 +71,15 @@ describe("energy routes (Tauron)", () => {
     expect(summary.last7DaysConsumed).toBe(4);
     expect(summary.currentMonthConsumed).toBe(1.5);
     expect(summary.prevMonthConsumed).toBe(2.5);
+    expect(summary.monthlySeries).toEqual([
+      { ym: "2026-11", consumed: 2.5, produced: 0 },
+      { ym: "2026-12", consumed: 1.5, produced: 0 },
+    ]);
+    expect(summary.currentMonthZones).toEqual({ peakKwh: 0.9, offPeakKwh: 0.6 });
     expect(summary.totalRows).toBe(3);
     expect(summary.latestDayHours).toEqual([
       { hour: "00:00", consumed: 0.6, produced: 0 },
-      { hour: "01:00", consumed: 0.9, produced: 0 },
+      { hour: "10:00", consumed: 0.9, produced: 0 },
     ]);
 
     const morningWithYesterday = await getTauronMorningReportForBot(db, "2026-12-02");

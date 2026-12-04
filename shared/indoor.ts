@@ -27,9 +27,17 @@ export interface IndoorHistoryStats {
   samples: number;
 }
 
+export interface IndoorHistoryPoint {
+  recordedAt: number;
+  temperature: number | null;
+  humidity: number | null;
+  pm25: number | null;
+}
+
 export interface IndoorDeviceDTO extends IndoorSensorReading {
   stale: boolean;
   stats24h: IndoorHistoryStats | null;
+  history24h?: IndoorHistoryPoint[];
 }
 
 export interface IndoorApiResponse {

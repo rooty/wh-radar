@@ -197,7 +197,8 @@
       "dry": "sucho",
       "comfort": "komfortowo",
       "humid": "wilgotno"
-    }
+    },
+    "history24h": "Dynamika 24h"
   },
   "energy": {
     "title": "Energia elektryczna",
@@ -207,7 +208,14 @@
     "last7": "Ostatnie 7 dni",
     "month": "Miesiąc ({{month}})",
     "prevMonth": "poprz. {{val}}",
+    "tariff": "Taryfa",
+    "g12wTitle": "Podział stref (G12w, mies.)",
+    "offPeak": "pozashczyt",
+    "peak": "szczyt",
+    "tab14d": "14 dni",
+    "tab12m": "12 miesięcy",
     "dailyChart": "Zużycie dzienne (14 dni)",
+    "monthlyChart": "Zużycie miesięczne",
     "hourlyChart": "Profil godzinowy ({{date}})"
   }
 }

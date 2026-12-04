@@ -2,6 +2,7 @@
 
 **Weather forecast, live precipitation radar, AI daily briefings, and Telegram alerts — running on a single Cloudflare Worker.**
 
+[![CI](https://github.com/rooty/wh-radar/actions/workflows/ci.yml/badge.svg)](https://github.com/rooty/wh-radar/actions/workflows/ci.yml)
 [![Cloudflare Workers](https://img.shields.io/badge/Cloudflare-Workers%20%2B%20D1%20%2B%20AI-F38020?logo=cloudflare&logoColor=white)](https://workers.cloudflare.com/)
 [![React](https://img.shields.io/badge/React-19-61DAFB?logo=react&logoColor=black)](https://react.dev/)
 [![TypeScript](https://img.shields.io/badge/TypeScript-5.7-3178C6?logo=typescript&logoColor=white)](https://www.typescriptlang.org/)
@@ -21,6 +22,10 @@
 | :---: | :---: |
 | ![Amber Theme & Telegram Bot Commands](docs/screenshots/telegram-amber.png) | ![Shared & Personal Alert Rules](docs/screenshots/shared-alerts-warszawa.png) |
 
+| Indoor Air & Tauron Energy Telemetry |
+| :---: |
+| ![Indoor Air & Tauron Energy Telemetry](docs/screenshots/indoor-energy-charts.png) |
+
 ---
 
 ## Features
@@ -35,7 +40,7 @@
 - **Interactive Precipitation Radar**:
   - **Leaflet + OpenStreetMap + RainViewer** animated radar layers with playback controls and intensity legend (`Light`, `Moderate`, `Heavy`, `Storm / hail`).
 - **Telegram Bot & Multi-Device Sync**:
-  - Commands: `/now`, `/today`, `/week`, `/alerts`, `/settings`, `/site`, `/stop`, `/help`.
+  - Commands: `/now`, `/today`, `/week`, `/home`, `/energy`, `/alerts`, `/settings`, `/site`, `/stop`, `/help`.
   - Send any city name or GPS location directly to the bot, use inline mode (`@wh_radar_bot Warsaw`), or open inside Telegram Mini App (`initData` auto-auth).
   - Cross-device sync via `/site`: generates a one-time link to restore your Telegram-linked profile, saved cities, and alert rules in any browser.
 - **Shared & Personal Weather Alerts**:
@@ -163,14 +168,16 @@ curl -fsS -X POST "https://<your-worker>.workers.dev/api/cron/alerts" \
 | `POST / DELETE /api/telegram/link` | Generate or revoke Telegram deep-link token |
 | `POST /api/telegram/webhook` | Telegram Bot webhook receiver (`X-Telegram-Bot-Api-Secret-Token`) |
 | `POST /api/telegram/sync-commands` | Sync localized slash commands to Telegram Bot API |
-| `GET /api/indoor` | Read latest indoor air-quality sensor readings and 24h stats |
+| `GET /api/indoor` | Read latest indoor air-quality sensor readings, 24h stats & trend |
 | `POST /api/indoor` | Push indoor sensor telemetry (e.g., Philips Air Performer) with `X-Cron-Secret` |
+| `GET /api/energy` | Read Tauron electricity summaries (day, 7d, 14d, 12m, G12w zones, hourly) |
+| `POST /api/energy` | Upsert hourly Tauron eLicznik readings in batches with `X-Cron-Secret` |
 
 ---
 
-## Optional: Philips Air Performer Indoor Sensors
+## Optional: Philips Air Performer & Tauron eLicznik
 
-If you run a Philips Air Performer (`AMF765` / `AMF870`) with local CoAP (`UDP 5683`) enabled on your home LAN, you can stream indoor temperature, humidity, PM2.5, allergen index (IAI), gas/VOC, and filter health into `wh-radar`:
+- **Philips Air Performer (`AMF765` / `AMF870`)**: stream local CoAP (`UDP 5683`) room temperature, humidity, PM2.5, allergen index (IAI), gas/VOC, and filter health into `wh-radar` (`24h` chart + Telegram `/home`, `/now`, morning summary, and automated PM2.5 / dry air / filter alerts):
 
 ```bash
 uv run --with aioairctrl python3 scripts/philips-collector.py \
@@ -180,7 +187,14 @@ uv run --with aioairctrl python3 scripts/philips-collector.py \
   --interval 300
 ```
 
-Once readings arrive, an **Indoor** card appears on the Forecast page and recent indoor metrics are automatically included in Telegram `/now` and morning `daily_summary` briefings.
+- **Tauron eLicznik (`elicznik`)**: sync hourly electricity readings to local SQLite and Cloudflare D1 (`14d` / `12m` / `24h` charts with axes, PLN rate estimator, G12w peak vs off-peak split, `/energy` bot command, morning summary, and stale-sync alerts):
+
+```bash
+python3 scripts/tauron-collector.py \
+  --days 5 \
+  --url https://<your-worker>.workers.dev/api/energy \
+  --secret "<CRON_SECRET>"
+```
 
 ---
 
@@ -188,15 +202,15 @@ Once readings arrive, an **Indoor** card appears on the Forecast page and recent
 
 ```text
 src/
-  components/    React UI cards (Forecast, AI Briefing, IndoorAirCard, RadarMap, AlertsPanel, CompareModal, ...)
+  components/    React UI cards (Forecast, AI Briefing, IndoorAirCard, TauronEnergyCard, RadarMap, AlertsPanel, ...)
   hooks/         Preferences (localStorage + D1 sync) and TanStack Query hooks
   i18n/          Frontend translations (ru, en, uk, pl)
 worker/
-  routes/        Hono API routes (/api/forecast, /api/alerts, /api/indoor, /api/telegram, /api/me, ...)
-  services/      Weather, Geocoding, Radar, AI Summary, Indoor, Alerts, Telegram bot, Session, D1
+  routes/        Hono API routes (/api/forecast, /api/alerts, /api/indoor, /api/energy, /api/telegram, /api/me, ...)
+  services/      Weather, Geocoding, Radar, AI Summary, Indoor, Tauron, Alerts, Telegram bot, Session, D1
 shared/          Shared types, WMO codes, unit conversions, rule labels, bot commands & i18n
-migrations/      Cloudflare D1 SQL migrations (0001..0004)
-scripts/         Optional Philips Air Performer local CoAP collector (philips-collector.py)
+migrations/      Cloudflare D1 SQL migrations (0001..0006)
+scripts/         Optional local collectors (philips-collector.py, tauron-collector.py)
 docs/            Screenshots and documentation assets
 ```
 

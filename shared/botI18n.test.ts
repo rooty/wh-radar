@@ -3,6 +3,8 @@ import { BOT_COMMANDS } from "./botCommands";
 import {
   BOT_COPY,
   escapeHtml,
+  formatBotEnergyReport,
+  formatBotHomeReport,
   formatBotNow,
   formatBotTauronLine,
   formatBotToday,
@@ -138,5 +140,63 @@ describe("botI18n formatters", () => {
         "uk",
       ),
     ).toBe("⚡ <b>Tauron:</b> місяць (12.2026) — 88.3 кВт·год");
+  });
+
+  it("formats /home and /energy bot reports", () => {
+    const home = formatBotHomeReport(
+      {
+        deviceId: "amf870",
+        roomName: "Спальня",
+        model: "AMF870/15",
+        firmware: "0.9.1",
+        temperature: 22.4,
+        humidity: 52,
+        pm25: 4,
+        allergenIndex: 1,
+        gasLevel: 2,
+        powerOn: true,
+        targetTemp: 23,
+        preFilterPct: 47,
+        hepaFilterPct: 85,
+        preFilterHours: 337,
+        hepaFilterHours: 12240,
+        rssi: -55,
+        recordedAt: 1_760_000_000,
+        stale: false,
+        stats24h: null,
+      },
+      "ru",
+      "metric",
+    );
+    expect(home).toContain("Спальня");
+    expect(home).toContain("22°C");
+    expect(home).toContain("PM2.5: <b>4 µg/m³</b>");
+    expect(home).toContain("HEPA 85%");
+
+    const energy = formatBotEnergyReport(
+      {
+        site: "default",
+        latestDate: "2026-12-03",
+        latestDayConsumed: 30.8,
+        latestDayProduced: 0,
+        latestDayHours: [],
+        last7DaysConsumed: 222.1,
+        last7DaysProduced: 0,
+        dailySeries: [],
+        monthlySeries: [],
+        currentMonthConsumed: 88.3,
+        currentMonthProduced: 0,
+        currentMonthZones: { peakKwh: 30, offPeakKwh: 58.3 },
+        prevMonthConsumed: 553.9,
+        prevMonthProduced: 0,
+        totalRows: 100,
+        firstTs: null,
+        lastTs: null,
+      },
+      "en",
+    );
+    expect(energy).toContain("30.8 kWh");
+    expect(energy).toContain("222.1 kWh");
+    expect(energy).toContain("G12w off-peak: <b>66%</b>");
   });
 });

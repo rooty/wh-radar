@@ -38,6 +38,24 @@ export const BOT_COMMANDS: readonly BotCommandDef[] = [
     },
   },
   {
+    command: "home",
+    descriptions: {
+      ru: "воздух и температура дома (Philips Air Performer)",
+      en: "indoor air quality and temperature (Philips Air Performer)",
+      uk: "повітря і температура вдома (Philips Air Performer)",
+      pl: "powietrze i temperatura w domu (Philips Air Performer)",
+    },
+  },
+  {
+    command: "energy",
+    descriptions: {
+      ru: "расход электроэнергии Tauron (день, 7 дней, месяц)",
+      en: "Tauron electricity usage (day, 7 days, month)",
+      uk: "споживання електроенергії Tauron (день, 7 днів, місяць)",
+      pl: "zużycie energii Tauron (dzień, 7 dni, miesiąc)",
+    },
+  },
+  {
     command: "alerts",
     descriptions: {
       ru: "список правил оповещений с кнопками вкл/выкл",

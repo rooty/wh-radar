@@ -23,6 +23,17 @@ export interface TauronDailyPoint {
   produced: number;
 }
 
+export interface TauronMonthlyPoint {
+  ym: string; // YYYY-MM
+  consumed: number;
+  produced: number;
+}
+
+export interface TauronZonesSummary {
+  peakKwh: number;
+  offPeakKwh: number;
+}
+
 export interface TauronSummaryDTO {
   site: string;
   latestDate: string | null;
@@ -32,8 +43,10 @@ export interface TauronSummaryDTO {
   last7DaysConsumed: number;
   last7DaysProduced: number;
   dailySeries: TauronDailyPoint[]; // до 14 последних дней по возрастанию даты
+  monthlySeries: TauronMonthlyPoint[]; // до 13 последних месяцев по возрастанию
   currentMonthConsumed: number;
   currentMonthProduced: number;
+  currentMonthZones: TauronZonesSummary;
   prevMonthConsumed: number;
   prevMonthProduced: number;
   totalRows: number;

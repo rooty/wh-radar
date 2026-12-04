@@ -1,9 +1,11 @@
 import { Droplets, Flower2, Gauge, Home, ShieldCheck, Thermometer, Wind } from "lucide-react";
+import { useState } from "react";
 import { useTranslation } from "react-i18next";
-import { formatTemp } from "../../shared/units";
+import { convertTemp, formatTemp } from "../../shared/units";
 import type { Units } from "../../shared/weather";
 import { useIndoorQuery } from "../hooks/useWeatherQueries";
 import type { TimeFormat } from "../types/preferences";
+import { BarChartWithAxes, type BarDatum } from "./BarChartWithAxes";
 
 interface IndoorAirCardProps {
   units: Units;
@@ -11,6 +13,8 @@ interface IndoorAirCardProps {
   outdoorTemp?: number | null;
   outdoorPm25?: number | null;
 }
+
+type IndoorMetric = "temp" | "humidity" | "pm25";
 
 function pm25Level(pm25: number | null): "good" | "moderate" | "poor" {
   if (pm25 === null || pm25 <= 12) return "good";
@@ -42,6 +46,7 @@ export function IndoorAirCard({
 }: IndoorAirCardProps) {
   const { t } = useTranslation();
   const indoorQuery = useIndoorQuery();
+  const [metric, setMetric] = useState<IndoorMetric>("temp");
   const devices = indoorQuery.data?.devices ?? [];
 
   if (devices.length === 0) return null;
@@ -56,6 +61,42 @@ export function IndoorAirCard({
             ? Math.round((device.temperature - outdoorTemp) * 10) / 10
             : null;
         const deltaPrefix = tempDelta !== null && tempDelta > 0 ? "+" : "";
+
+        const history = device.history24h ?? [];
+        const labelStep = Math.max(1, Math.floor(history.length / 7));
+        const chartBars: BarDatum[] = history
+          .map((pt, idx) => {
+            const rawVal =
+              metric === "temp"
+                ? pt.temperature !== null
+                  ? Math.round(convertTemp(pt.temperature, units) * 10) / 10
+                  : null
+                : metric === "humidity"
+                  ? pt.humidity
+                  : pt.pm25;
+            if (rawVal === null) return null;
+            const clock = formatEpochClock(pt.recordedAt, timeFormat);
+            const shortHour = clock.slice(0, 2);
+            return {
+              key: String(pt.recordedAt),
+              xLabel: shortHour,
+              showXLabel: idx % labelStep === 0 || idx === history.length - 1,
+              value: rawVal,
+              detailText: `${clock}: ${rawVal} ${
+                metric === "temp" ? (units === "imperial" ? "°F" : "°C") : metric === "humidity" ? "%" : "µg/m³"
+              }`,
+            };
+          })
+          .filter((item): item is BarDatum => item !== null);
+
+        const chartUnit =
+          metric === "temp" ? (units === "imperial" ? "°F" : "°C") : metric === "humidity" ? "%" : "µg/m³";
+        const chartColor =
+          metric === "temp"
+            ? "bg-amber-500/85 group-hover:bg-amber-400"
+            : metric === "humidity"
+              ? "bg-sky-500/80 group-hover:bg-sky-400"
+              : "bg-emerald-500/80 group-hover:bg-emerald-400";
 
         return (
           <section
@@ -196,6 +237,54 @@ export function IndoorAirCard({
                 </dd>
               </div>
             </dl>
+
+            {chartBars.length > 1 && (
+              <div className="mt-4">
+                <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
+                  <div className="inline-flex rounded-xl border border-[var(--border)] bg-[var(--surface-muted)] p-0.5 text-xs">
+                    {(["temp", "humidity", "pm25"] as const).map((m) => (
+                      <button
+                        key={m}
+                        type="button"
+                        onClick={() => setMetric(m)}
+                        className={`rounded-lg px-2.5 py-1 font-medium transition-colors ${
+                          metric === m
+                            ? "bg-[var(--surface)] text-[var(--ink)] shadow-2xs"
+                            : "text-[var(--ink-muted)] hover:text-[var(--ink)]"
+                        }`}
+                      >
+                        {m === "temp"
+                          ? t("indoor.temp")
+                          : m === "humidity"
+                            ? t("indoor.humidity")
+                            : "PM2.5"}
+                      </button>
+                    ))}
+                  </div>
+
+                  {device.stats24h && (
+                    <span className="text-xs text-[var(--ink-muted)] tabular-nums">
+                      24h:{" "}
+                      {device.stats24h.tempMin !== null && device.stats24h.tempMax !== null
+                        ? `${formatTemp(device.stats24h.tempMin, units, false)}..${formatTemp(device.stats24h.tempMax, units)}`
+                        : ""}{" "}
+                      {device.stats24h.humidityMin !== null && device.stats24h.humidityMax !== null
+                        ? `· ${Math.round(device.stats24h.humidityMin)}–${Math.round(device.stats24h.humidityMax)}%`
+                        : ""}
+                    </span>
+                  )}
+                </div>
+
+                <BarChartWithAxes
+                  title={t("indoor.history24h")}
+                  unit={chartUnit}
+                  bars={chartBars}
+                  heightClass="h-28"
+                  barColorClass={chartColor}
+                  minZero={metric !== "temp"}
+                />
+              </div>
+            )}
           </section>
         );
       })}

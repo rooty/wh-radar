@@ -1,142 +1,50 @@
 import { Calendar, Zap } from "lucide-react";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useEnergyQuery } from "../hooks/useWeatherQueries";
+import { BarChartWithAxes, type BarDatum } from "./BarChartWithAxes";
+
+const TARIFF_STORAGE_KEY = "wh_radar_tariff_pln_v1";
 
 function formatShortDate(isoDate: string): string {
   const [, m, d] = isoDate.split("-");
   return d && m ? `${d}.${m}` : isoDate;
 }
 
-function formatMonthLabel(isoDate: string): string {
-  const [y, m] = isoDate.split("-");
-  return y && m ? `${m}.${y}` : isoDate;
+function formatMonthLabel(ymOrDate: string): string {
+  const [y, m] = ymOrDate.split("-");
+  return y && m ? `${m}.${y}` : ymOrDate;
 }
 
-function niceAxisMax(rawMax: number): number {
-  if (rawMax <= 0) return 1;
-  if (rawMax <= 2) return Math.ceil(rawMax * 2) / 2;
-  if (rawMax <= 6) return Math.ceil(rawMax);
-  const step = rawMax <= 20 ? 5 : 10;
-  return Math.ceil(rawMax / step) * step;
+function loadTariff(): string {
+  try {
+    return localStorage.getItem(TARIFF_STORAGE_KEY) || "1.10";
+  } catch {
+    return "1.10";
+  }
 }
 
-function formatAxisTick(val: number): string {
-  return Number.isInteger(val) ? String(val) : val.toFixed(1);
-}
-
-interface BarDatum {
-  key: string;
-  xLabel: string;
-  showXLabel: boolean;
-  value: number;
-  barValueLabel?: string;
-  detailText: string;
-}
-
-function BarChartWithAxes({
-  title,
-  unit,
-  bars,
-  heightClass,
-  barColorClass,
-}: {
-  title: string;
-  unit: string;
-  bars: BarDatum[];
-  heightClass: string;
-  barColorClass: string;
-}) {
-  const [activeKey, setActiveKey] = useState<string | null>(null);
-  const rawMax = Math.max(0.1, ...bars.map((b) => b.value));
-  const yMax = niceAxisMax(rawMax);
-  const yMid = yMax / 2;
-  const activeBar = bars.find((b) => b.key === activeKey) ?? null;
-
-  return (
-    <div>
-      <div className="mb-1.5 flex flex-wrap items-center justify-between gap-2 text-xs text-[var(--ink-muted)]">
-        <span>
-          {title} <span className="opacity-75">({unit})</span>
-        </span>
-        <span className="font-medium text-[var(--ink)] tabular-nums">
-          {activeBar ? activeBar.detailText : `max ${rawMax.toFixed(1)} ${unit}`}
-        </span>
-      </div>
-
-      <div className="rounded-2xl bg-[var(--surface-muted)] px-3 pt-3 pb-2.5">
-        <div className="flex items-stretch">
-          {/* Ось Y */}
-          <div
-            className={`flex w-9 shrink-0 flex-col justify-between pr-2 text-right text-[10px] leading-none text-[var(--ink-muted)] tabular-nums ${heightClass}`}
-          >
-            <span>{formatAxisTick(yMax)}</span>
-            <span>{formatAxisTick(yMid)}</span>
-            <span>0</span>
-          </div>
-
-          {/* Сетка + столбцы */}
-          <div className={`relative flex-1 ${heightClass}`}>
-            <div className="pointer-events-none absolute inset-x-0 top-0 border-t border-dashed border-[var(--border)]" />
-            <div className="pointer-events-none absolute inset-x-0 top-1/2 border-t border-dashed border-[var(--border)]" />
-            <div className="pointer-events-none absolute inset-x-0 bottom-0 border-b border-[var(--border)]" />
-
-            <div className="relative z-10 flex h-full items-end gap-1">
-              {bars.map((bar) => {
-                const pct = bar.value > 0 ? Math.max(3, Math.round((bar.value / yMax) * 100)) : 0;
-                const isActive = activeKey === bar.key;
-                return (
-                  <button
-                    key={bar.key}
-                    type="button"
-                    title={bar.detailText}
-                    onMouseEnter={() => setActiveKey(bar.key)}
-                    onMouseLeave={() => setActiveKey((prev) => (prev === bar.key ? null : prev))}
-                    onClick={() => setActiveKey((prev) => (prev === bar.key ? null : bar.key))}
-                    className="group relative flex h-full flex-1 flex-col items-center justify-end focus:outline-none"
-                  >
-                    {bar.barValueLabel && (
-                      <span className="mb-0.5 hidden text-[9px] leading-none text-[var(--ink-muted)] tabular-nums sm:block">
-                        {bar.barValueLabel}
-                      </span>
-                    )}
-                    <div
-                      className={`w-full rounded-t transition-all ${barColorClass} ${
-                        isActive ? "ring-1 ring-[var(--ink)]/50 brightness-110" : ""
-                      }`}
-                      style={{ height: `${pct}%` }}
-                    />
-                  </button>
-                );
-              })}
-            </div>
-          </div>
-        </div>
-
-        {/* Ось X */}
-        <div className="mt-1.5 flex items-center pl-9">
-          <div className="flex flex-1 gap-1">
-            {bars.map((bar) => (
-              <span
-                key={bar.key}
-                className="flex-1 text-center text-[10px] leading-none text-[var(--ink-muted)] tabular-nums"
-              >
-                {bar.showXLabel ? bar.xLabel : ""}
-              </span>
-            ))}
-          </div>
-        </div>
-      </div>
-    </div>
-  );
-}
+type EnergyChartMode = "daily" | "monthly";
 
 export function TauronEnergyCard() {
   const { t } = useTranslation();
   const energyQuery = useEnergyQuery();
-  const data = energyQuery.data;
+  const [chartMode, setChartMode] = useState<EnergyChartMode>("daily");
+  const [tariffInput, setTariffInput] = useState<string>(() => loadTariff());
 
+  useEffect(() => {
+    try {
+      localStorage.setItem(TARIFF_STORAGE_KEY, tariffInput);
+    } catch {
+      // Ignore storage errors
+    }
+  }, [tariffInput]);
+
+  const data = energyQuery.data;
   if (!data || data.totalRows === 0 || !data.latestDate) return null;
+
+  const tariffNum = Number(tariffInput.replace(",", "."));
+  const tariffRate = Number.isFinite(tariffNum) && tariffNum > 0 && tariffNum <= 10 ? tariffNum : null;
 
   const avg7 =
     data.dailySeries.length > 0
@@ -145,6 +53,11 @@ export function TauronEnergyCard() {
   const hasProduction =
     data.latestDayProduced > 0 || data.last7DaysProduced > 0 || data.currentMonthProduced > 0;
   const unit = t("energy.kwh");
+
+  const zonesTotal =
+    (data.currentMonthZones?.peakKwh ?? 0) + (data.currentMonthZones?.offPeakKwh ?? 0);
+  const offPeakPct =
+    zonesTotal > 0 ? Math.round(((data.currentMonthZones?.offPeakKwh ?? 0) / zonesTotal) * 100) : null;
 
   const dailyBars: BarDatum[] = data.dailySeries.map((day, idx) => {
     const shortDate = formatShortDate(day.date);
@@ -155,6 +68,20 @@ export function TauronEnergyCard() {
       value: day.consumed,
       barValueLabel: String(Math.round(day.consumed)),
       detailText: `${shortDate}: ${day.consumed.toFixed(2)} ${unit}`,
+    };
+  });
+
+  const monthlyBars: BarDatum[] = (data.monthlySeries ?? []).map((m, idx, arr) => {
+    const label = formatMonthLabel(m.ym);
+    return {
+      key: m.ym,
+      xLabel: m.ym.slice(5, 7),
+      showXLabel: idx % 2 === 0 || idx === arr.length - 1,
+      value: m.consumed,
+      barValueLabel: String(Math.round(m.consumed)),
+      detailText: `${label}: ${m.consumed.toFixed(1)} ${unit}${
+        tariffRate ? ` (~${(m.consumed * tariffRate).toFixed(0)} zł)` : ""
+      }`,
     };
   });
 
@@ -181,9 +108,23 @@ export function TauronEnergyCard() {
           </span>
         </div>
 
-        <div className="flex items-center gap-1.5 rounded-lg bg-[var(--surface-muted)] px-2 py-0.5 text-xs font-medium text-[var(--ink-muted)]">
-          <Calendar className="h-3 w-3" aria-hidden="true" />
-          <span>{formatShortDate(data.latestDate)}</span>
+        <div className="flex flex-wrap items-center gap-2">
+          <label className="flex items-center gap-1 rounded-lg border border-[var(--border)] bg-[var(--surface-muted)] px-2 py-0.5 text-xs text-[var(--ink-muted)]">
+            <span>{t("energy.tariff")}:</span>
+            <input
+              type="text"
+              inputMode="decimal"
+              value={tariffInput}
+              onChange={(e) => setTariffInput(e.target.value)}
+              aria-label={t("energy.tariff")}
+              className="w-11 bg-transparent text-right font-medium text-[var(--ink)] tabular-nums focus:outline-none"
+            />
+            <span>zł/{unit}</span>
+          </label>
+          <div className="flex items-center gap-1.5 rounded-lg bg-[var(--surface-muted)] px-2 py-0.5 text-xs font-medium text-[var(--ink-muted)]">
+            <Calendar className="h-3 w-3" aria-hidden="true" />
+            <span>{formatShortDate(data.latestDate)}</span>
+          </div>
         </div>
       </div>
 
@@ -194,6 +135,11 @@ export function TauronEnergyCard() {
           </dt>
           <dd className="mt-0.5 text-sm font-semibold tabular-nums">
             {data.latestDayConsumed.toFixed(1)} {unit}
+            {tariffRate && (
+              <span className="ml-1.5 text-xs font-normal text-[var(--ink-muted)]">
+                · ~{(data.latestDayConsumed * tariffRate).toFixed(1)} zł
+              </span>
+            )}
             {hasProduction && (
               <span className="ml-1.5 text-xs font-normal text-emerald-500">
                 +{data.latestDayProduced.toFixed(1)}
@@ -218,6 +164,11 @@ export function TauronEnergyCard() {
           </dt>
           <dd className="mt-0.5 text-sm font-semibold tabular-nums">
             {data.currentMonthConsumed.toFixed(1)} {unit}
+            {tariffRate && (
+              <span className="ml-1.5 text-xs font-normal text-[var(--ink-muted)]">
+                · ~{Math.round(data.currentMonthConsumed * tariffRate)} zł
+              </span>
+            )}
             {data.prevMonthConsumed > 0 && (
               <span className="ml-1.5 text-xs font-normal text-[var(--ink-muted)]">
                 · {t("energy.prevMonth", { val: data.prevMonthConsumed.toFixed(0) })}
@@ -227,15 +178,66 @@ export function TauronEnergyCard() {
         </div>
       </dl>
 
-      {dailyBars.length > 1 && (
+      {offPeakPct !== null && (
+        <div className="mt-2.5 flex flex-wrap items-center justify-between gap-2 rounded-2xl bg-[var(--surface-muted)] px-3 py-2 text-xs text-[var(--ink-muted)]">
+          <span>{t("energy.g12wTitle")}</span>
+          <span className="tabular-nums">
+            <strong className="text-[var(--ink)]">{offPeakPct}%</strong> {t("energy.offPeak")} (
+            {data.currentMonthZones.offPeakKwh.toFixed(0)} {unit}) ·{" "}
+            <strong className="text-[var(--ink)]">{100 - offPeakPct}%</strong> {t("energy.peak")} (
+            {data.currentMonthZones.peakKwh.toFixed(0)} {unit})
+          </span>
+        </div>
+      )}
+
+      {(dailyBars.length > 1 || monthlyBars.length > 1) && (
         <div className="mt-4">
-          <BarChartWithAxes
-            title={t("energy.dailyChart")}
-            unit={unit}
-            bars={dailyBars}
-            heightClass="h-40"
-            barColorClass="bg-[var(--accent)]/85 group-hover:bg-[var(--accent)]"
-          />
+          {monthlyBars.length > 1 && (
+            <div className="mb-2 inline-flex rounded-xl border border-[var(--border)] bg-[var(--surface-muted)] p-0.5 text-xs">
+              <button
+                type="button"
+                onClick={() => setChartMode("daily")}
+                className={`rounded-lg px-2.5 py-1 font-medium transition-colors ${
+                  chartMode === "daily"
+                    ? "bg-[var(--surface)] text-[var(--ink)] shadow-2xs"
+                    : "text-[var(--ink-muted)] hover:text-[var(--ink)]"
+                }`}
+              >
+                {t("energy.tab14d")}
+              </button>
+              <button
+                type="button"
+                onClick={() => setChartMode("monthly")}
+                className={`rounded-lg px-2.5 py-1 font-medium transition-colors ${
+                  chartMode === "monthly"
+                    ? "bg-[var(--surface)] text-[var(--ink)] shadow-2xs"
+                    : "text-[var(--ink-muted)] hover:text-[var(--ink)]"
+                }`}
+              >
+                {t("energy.tab12m")}
+              </button>
+            </div>
+          )}
+
+          {chartMode === "daily" && dailyBars.length > 1 ? (
+            <BarChartWithAxes
+              title={t("energy.dailyChart")}
+              unit={unit}
+              bars={dailyBars}
+              heightClass="h-40"
+              barColorClass="bg-[var(--accent)]/85 group-hover:bg-[var(--accent)]"
+            />
+          ) : (
+            monthlyBars.length > 1 && (
+              <BarChartWithAxes
+                title={t("energy.monthlyChart")}
+                unit={unit}
+                bars={monthlyBars}
+                heightClass="h-40"
+                barColorClass="bg-[var(--accent)]/85 group-hover:bg-[var(--accent)]"
+              />
+            )
+          )}
         </div>
       )}
 

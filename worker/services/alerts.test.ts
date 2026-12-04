@@ -679,4 +679,53 @@ describe("alert evaluation and cron", () => {
     );
     expect(res?.line).toContain("00:00");
   });
+
+  it("sends deduplicated home indoor and stale tauron sync alerts", async () => {
+    const db = createTestD1();
+    const nowMs = Date.UTC(2026, 11, 4, 12, 0, 0);
+    const nowSec = Math.floor(nowMs / 1000);
+
+    await db.prepare("INSERT INTO users (id, lang, units) VALUES ('u1', 'ru', 'metric')").run();
+    await db
+      .prepare("INSERT INTO telegram_links (user_id, chat_id, username) VALUES ('u1', 9001, 'alice')")
+      .run();
+    await db
+      .prepare(
+        `INSERT INTO indoor_latest (
+           device_id, room_name, model, temperature, humidity, pm25, pre_filter_pct, recorded_at
+         ) VALUES ('d1', 'Спальня', 'AMF870/15', 22.0, 29, 32, 8, ?)`,
+      )
+      .bind(nowSec - 60)
+      .run();
+    await db
+      .prepare("INSERT INTO tauron_readings (site, ts, consumed) VALUES ('default', '2026-11-28T23:00:00', 1.2)")
+      .run();
+
+    const sentPayloads: Array<{ chat_id: number; text: string }> = [];
+    const fetchMock: typeof fetch = async (_input, init) => {
+      if (init?.body) {
+        sentPayloads.push(JSON.parse(String(init.body)) as { chat_id: number; text: string });
+      }
+      return new Response(JSON.stringify({ ok: true }), { status: 200 });
+    };
+
+    const env = {
+      DB: db,
+      TELEGRAM_BOT_TOKEN: "test-token",
+      TELEGRAM_BOT_USERNAME: "wh_radar_bot",
+    } as Env;
+
+    const first = await runScheduledAlerts(env, nowMs, { fetchImpl: fetchMock });
+    expect(first.sent).toBe(1);
+    expect(sentPayloads).toHaveLength(1);
+    expect(sentPayloads[0]?.text).toContain("PM2.5");
+    expect(sentPayloads[0]?.text).toContain("сухой воздух");
+    expect(sentPayloads[0]?.text).toContain("префильтра");
+    expect(sentPayloads[0]?.text).toContain("Tauron eLicznik");
+
+    // Повторный прогон в том же окне дедуплицируется
+    const second = await runScheduledAlerts(env, nowMs + 15 * 60 * 1000, { fetchImpl: fetchMock });
+    expect(second.sent).toBe(0);
+    expect(sentPayloads).toHaveLength(1);
+  });
 });

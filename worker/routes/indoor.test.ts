@@ -67,13 +67,19 @@ describe("indoor routes", () => {
     const getRes = await app.request("/api/indoor", undefined, env);
     expect(getRes.status).toBe(200);
     const body = (await getRes.json()) as {
-      devices: Array<{ roomName: string; temperature: number; stats24h: { samples: number } | null }>;
+      devices: Array<{
+        roomName: string;
+        temperature: number;
+        stats24h: { samples: number } | null;
+        history24h?: Array<{ temperature: number | null; pm25: number | null }>;
+      }>;
       latest: { roomName: string; pm25: number } | null;
     };
     expect(body.devices).toHaveLength(1);
     expect(body.latest?.roomName).toBe("Спальня");
     expect(body.latest?.pm25).toBe(3);
     expect(body.devices[0]?.stats24h?.samples).toBe(1);
+    expect(body.devices[0]?.history24h?.length).toBe(1);
   });
 
   it("rejects invalid payloads with 400", async () => {

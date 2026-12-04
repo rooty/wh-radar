@@ -197,7 +197,8 @@
       "dry": "dry",
       "comfort": "comfortable",
       "humid": "humid"
-    }
+    },
+    "history24h": "24-hour trend"
   },
   "energy": {
     "title": "Electricity",
@@ -207,7 +208,14 @@
     "last7": "Last 7 days",
     "month": "Month ({{month}})",
     "prevMonth": "prev {{val}}",
+    "tariff": "Rate",
+    "g12wTitle": "Zone split (G12w, month)",
+    "offPeak": "off-peak",
+    "peak": "peak",
+    "tab14d": "14 days",
+    "tab12m": "12 months",
     "dailyChart": "Daily usage (14 days)",
+    "monthlyChart": "Monthly usage",
     "hourlyChart": "Hourly profile ({{date}})"
   }
 }

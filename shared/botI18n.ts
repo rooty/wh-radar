@@ -1,7 +1,7 @@
 import { formatBotCommandLines } from "./botCommands";
 import type { Lang } from "./i18n";
 import type { IndoorDeviceDTO } from "./indoor";
-import type { TauronMorningReport } from "./tauron";
+import type { TauronMorningReport, TauronSummaryDTO } from "./tauron";
 import { formatPrecip, formatPressure, formatTemp, formatWind, formatWindDirection } from "./units";
 import type { ForecastData, Units } from "./weather";
 import { describeWmoCode } from "./wmo";
@@ -190,6 +190,172 @@ export function formatBotTauronLine(report: TauronMorningReport, lang: Lang): st
   }
 
   return `⚡ <b>Tauron:</b> ${parts.join(" · ")}`;
+}
+
+const HOME_REPORT_LABELS: Record<
+  Lang,
+  {
+    empty: string;
+    on: string;
+    off: string;
+    temp: string;
+    hum: string;
+    filters: string;
+    stale: string;
+  }
+> = {
+  ru: {
+    empty: "🏠 Данных с домашнего датчика пока нет.",
+    on: "вкл",
+    off: "выкл",
+    temp: "Температура",
+    hum: "Влажность",
+    filters: "Фильтры",
+    stale: "устарело",
+  },
+  en: {
+    empty: "🏠 No indoor sensor readings yet.",
+    on: "on",
+    off: "off",
+    temp: "Temperature",
+    hum: "Humidity",
+    filters: "Filters",
+    stale: "stale",
+  },
+  uk: {
+    empty: "🏠 Даних із домашнього датчика поки немає.",
+    on: "увімк",
+    off: "вимк",
+    temp: "Температура",
+    hum: "Вологість",
+    filters: "Фільтри",
+    stale: "застаріло",
+  },
+  pl: {
+    empty: "🏠 Brak jeszcze odczytów z czujnika w domu.",
+    on: "wł.",
+    off: "wył.",
+    temp: "Temperatura",
+    hum: "Wilgotność",
+    filters: "Filtry",
+    stale: "nieaktualne",
+  },
+};
+
+export function formatBotHomeReport(
+  device: IndoorDeviceDTO | null,
+  lang: Lang,
+  units: Units,
+): string {
+  const lbl = HOME_REPORT_LABELS[lang];
+  if (!device) return lbl.empty;
+
+  const lines = [
+    `🏠 <b>${escapeHtml(device.roomName)}</b> (${escapeHtml(device.model)} · ${
+      device.powerOn ? lbl.on : lbl.off
+    }${device.stale ? ` · ${lbl.stale}` : ""})`,
+  ];
+  if (device.temperature !== null) {
+    lines.push(`🌡 ${lbl.temp}: <b>${formatTemp(device.temperature, units)}</b>`);
+  }
+  if (device.humidity !== null) {
+    lines.push(`💧 ${lbl.hum}: <b>${Math.round(device.humidity)}%</b>`);
+  }
+  const aqParts: string[] = [];
+  if (device.pm25 !== null) aqParts.push(`PM2.5: <b>${device.pm25} µg/m³</b>`);
+  if (device.allergenIndex !== null) aqParts.push(`IAI: <b>${device.allergenIndex}</b>`);
+  if (device.gasLevel !== null) aqParts.push(`VOC: <b>${device.gasLevel}</b>`);
+  if (aqParts.length > 0) lines.push(`🌿 ${aqParts.join(" · ")}`);
+
+  const filterParts: string[] = [];
+  if (device.hepaFilterPct !== null) filterParts.push(`HEPA ${device.hepaFilterPct}%`);
+  if (device.preFilterPct !== null) filterParts.push(`Pre ${device.preFilterPct}%`);
+  if (filterParts.length > 0) lines.push(`🛡 ${lbl.filters}: ${filterParts.join(" · ")}`);
+
+  return lines.join("\n");
+}
+
+const ENERGY_REPORT_LABELS: Record<
+  Lang,
+  {
+    empty: string;
+    title: string;
+    unit: string;
+    day: (d: string) => string;
+    week: string;
+    month: (ym: string) => string;
+    prev: string;
+    g12w: string;
+  }
+> = {
+  ru: {
+    empty: "⚡ Данных Tauron eLicznik пока нет.",
+    title: "⚡ <b>Электроэнергия (Tauron)</b>",
+    unit: "кВт·ч",
+    day: (d) => `День (${d})`,
+    week: "За 7 дней",
+    month: (ym) => `Месяц (${ym})`,
+    prev: "прошлый",
+    g12w: "G12w ночь/вых.",
+  },
+  en: {
+    empty: "⚡ No Tauron eLicznik data yet.",
+    title: "⚡ <b>Electricity (Tauron)</b>",
+    unit: "kWh",
+    day: (d) => `Day (${d})`,
+    week: "Last 7 days",
+    month: (ym) => `Month (${ym})`,
+    prev: "prev",
+    g12w: "G12w off-peak",
+  },
+  uk: {
+    empty: "⚡ Даних Tauron eLicznik поки немає.",
+    title: "⚡ <b>Електроенергія (Tauron)</b>",
+    unit: "кВт·год",
+    day: (d) => `День (${d})`,
+    week: "За 7 днів",
+    month: (ym) => `Місяць (${ym})`,
+    prev: "минулий",
+    g12w: "G12w ніч/вих.",
+  },
+  pl: {
+    empty: "⚡ Brak jeszcze danych Tauron eLicznik.",
+    title: "⚡ <b>Energia (Tauron)</b>",
+    unit: "kWh",
+    day: (d) => `Dzień (${d})`,
+    week: "Ostatnie 7 dni",
+    month: (ym) => `Miesiąc (${ym})`,
+    prev: "poprz.",
+    g12w: "G12w pozaszczyt",
+  },
+};
+
+export function formatBotEnergyReport(summary: TauronSummaryDTO, lang: Lang): string {
+  const lbl = ENERGY_REPORT_LABELS[lang];
+  if (!summary.latestDate || summary.totalRows === 0) return lbl.empty;
+
+  const [, m, d] = summary.latestDate.split("-");
+  const shortDay = d && m ? `${d}.${m}` : summary.latestDate;
+  const [y, ymMonth] = summary.latestDate.split("-");
+  const shortYm = y && ymMonth ? `${ymMonth}.${y}` : summary.latestDate;
+
+  const lines = [
+    lbl.title,
+    `• ${lbl.day(shortDay)}: <b>${summary.latestDayConsumed.toFixed(1)} ${lbl.unit}</b>`,
+    `• ${lbl.week}: <b>${summary.last7DaysConsumed.toFixed(1)} ${lbl.unit}</b>`,
+    `• ${lbl.month(shortYm)}: <b>${summary.currentMonthConsumed.toFixed(1)} ${lbl.unit}</b>${
+      summary.prevMonthConsumed > 0
+        ? ` (${lbl.prev}: ${summary.prevMonthConsumed.toFixed(0)} ${lbl.unit})`
+        : ""
+    }`,
+  ];
+  const zonesTotal =
+    (summary.currentMonthZones?.peakKwh ?? 0) + (summary.currentMonthZones?.offPeakKwh ?? 0);
+  if (zonesTotal > 0) {
+    const offPct = Math.round(((summary.currentMonthZones?.offPeakKwh ?? 0) / zonesTotal) * 100);
+    lines.push(`• ${lbl.g12w}: <b>${offPct}%</b>`);
+  }
+  return lines.join("\n");
 }
 
 export function formatBotNow(

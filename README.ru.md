@@ -2,6 +2,7 @@
 
 **Прогноз погоды, живой радар осадков, AI-сводка дня и Telegram-уведомления на одном Cloudflare Worker.**
 
+[![CI](https://github.com/rooty/wh-radar/actions/workflows/ci.yml/badge.svg)](https://github.com/rooty/wh-radar/actions/workflows/ci.yml)
 [![Cloudflare Workers](https://img.shields.io/badge/Cloudflare-Workers%20%2B%20D1%20%2B%20AI-F38020?logo=cloudflare&logoColor=white)](https://workers.cloudflare.com/)
 [![React](https://img.shields.io/badge/React-19-61DAFB?logo=react&logoColor=black)](https://react.dev/)
 [![TypeScript](https://img.shields.io/badge/TypeScript-5.7-3178C6?logo=typescript&logoColor=white)](https://www.typescriptlang.org/)
@@ -21,6 +22,10 @@
 | :---: | :---: |
 | ![Тема Янтарь и команды бота](docs/screenshots/telegram-amber.png) | ![Общие и личные оповещения](docs/screenshots/shared-alerts-warszawa.png) |
 
+| Телеметрия дома (Philips) и электроэнергия (Tauron) |
+| :---: |
+| ![Телеметрия дома и электроэнергия](docs/screenshots/indoor-energy-charts.png) |
+
 ---
 
 ## Возможности
@@ -35,7 +40,7 @@
 - **Интерактивный радар осадков**:
   - Карта **Leaflet + OpenStreetMap + RainViewer** с анимацией кадров и легендой интенсивности (`Небольшой`, `Умеренный`, `Сильный`, `Ливень / гроза`).
 - **Telegram-бот и синхронизация между устройствами**:
-  - Команды: `/now`, `/today`, `/week`, `/alerts`, `/settings`, `/site`, `/stop`, `/help`.
+  - Команды: `/now`, `/today`, `/week`, `/home`, `/energy`, `/alerts`, `/settings`, `/site`, `/stop`, `/help`.
   - Можно отправить боту название города или геолокацию, использовать inline-режим (`@wh_radar_bot Варшава`) или открывать сайт как Telegram Mini App (`initData`).
   - Синхронизация профиля между браузерами и телефоном через `/site` (одноразовая ссылка для восстановления сессии).
 - **Общие и личные оповещения**:
@@ -133,9 +138,9 @@ curl -fsS -X POST "https://<your-worker>.workers.dev/api/cron/alerts" \
 
 ---
 
-## Опционально: датчики Philips Air Performer (дом)
+## Опционально: Philips Air Performer и Tauron eLicznik
 
-Если в вашей домашней сети есть очиститель Philips Air Performer (`AMF765` / `AMF870`) с открытым локальным CoAP (`UDP 5683`), можно передавать температуру, влажность, PM2.5, индекс аллергенов (IAI), газы/VOC и остаток фильтров в `wh-radar`:
+- **Philips Air Performer (`AMF765` / `AMF870`)**: сбор по локальному CoAP (`UDP 5683`) температуры, влажности, PM2.5, индекса аллергенов (IAI), газов/VOC и ресурса фильтров (`24h` график, команды `/home` и `/now`, утренняя сводка и авто-уведомления о PM2.5, сухом воздухе и фильтре):
 
 ```bash
 uv run --with aioairctrl python3 scripts/philips-collector.py \
@@ -145,7 +150,14 @@ uv run --with aioairctrl python3 scripts/philips-collector.py \
   --interval 300
 ```
 
-После первых данных на вкладке прогноза появится карточка **«Дома»**, а свежие комнатные показатели начнут автоматически добавляться в ответы бота `/now` и утреннюю сводку `daily_summary`.
+- **Tauron eLicznik (`elicznik`)**: синхронизация почасового расхода электроэнергии в локальную SQLite и Cloudflare D1 (графики `14 дней` / `12 месяцев` / `24 часа` с осями координат, оценка стоимости в PLN, зоны G12w, команда `/energy`, утренний отчёт и алерт при остановке синхронизации):
+
+```bash
+python3 scripts/tauron-collector.py \
+  --days 5 \
+  --url https://<your-worker>.workers.dev/api/energy \
+  --secret "<CRON_SECRET>"
+```
 
 ---
 
@@ -153,15 +165,15 @@ uv run --with aioairctrl python3 scripts/philips-collector.py \
 
 ```text
 src/
-  components/    React-компоненты (прогноз, AI-сводка, IndoorAirCard, радар, панель алертов, сравнение)
+  components/    React-компоненты (прогноз, AI-сводка, IndoorAirCard, TauronEnergyCard, радар, панель алертов, ...)
   hooks/         Хуки настроек (localStorage + D1) и запросов TanStack Query
   i18n/          Локализация интерфейса (ru, en, uk, pl)
 worker/
-  routes/        Hono API (/api/forecast, /api/alerts, /api/indoor, /api/telegram, /api/me, ...)
-  services/      Погода, геокодер, радар, AI-сводка, домашние датчики, оповещения, бот, сессии, D1
+  routes/        Hono API (/api/forecast, /api/alerts, /api/indoor, /api/energy, /api/telegram, /api/me, ...)
+  services/      Погода, геокодер, радар, AI-сводка, домашние датчики, Tauron, оповещения, бот, сессии, D1
 shared/          Общие типы, коды WMO, единицы измерения, команды и переводы бота
-migrations/      SQL-миграции Cloudflare D1 (0001..0004)
-scripts/         Опциональный сборщик данных с Philips Air Performer (philips-collector.py)
+migrations/      SQL-миграции Cloudflare D1 (0001..0006)
+scripts/         Опциональные локальные коллекторы (philips-collector.py, tauron-collector.py)
 docs/            Скриншоты и материалы для документации
 ```
 

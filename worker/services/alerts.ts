@@ -308,6 +308,147 @@ export function evaluateAlertRule(
   return null;
 }
 
+interface HomeAlertCandidate {
+  key: string;
+  format: (lang: Lang) => string;
+}
+
+async function runHomeAndSyncAlerts(
+  env: Env,
+  token: string,
+  nowMs: number,
+  fetchImpl: typeof fetch,
+): Promise<number> {
+  const nowSec = Math.floor(nowMs / 1000);
+  const utcParts = getLocalDateTimeParts(nowMs, 3600);
+  const bucket6h = Math.floor(utcParts.hour / 6);
+  const candidates: HomeAlertCandidate[] = [];
+
+  try {
+    const indoor = await env.DB.prepare(
+      `SELECT device_id, room_name, humidity, pm25, pre_filter_pct, recorded_at
+       FROM indoor_latest
+       WHERE recorded_at >= ?
+       ORDER BY recorded_at DESC
+       LIMIT 1`,
+    )
+      .bind(nowSec - 1800)
+      .first<{
+        device_id: string;
+        room_name: string;
+        humidity: number | null;
+        pm25: number | null;
+        pre_filter_pct: number | null;
+        recorded_at: number;
+      }>();
+
+    if (indoor) {
+      const room = escapeHtml(indoor.room_name);
+      if (indoor.pm25 !== null && indoor.pm25 >= 25) {
+        const pmVal = indoor.pm25;
+        candidates.push({
+          key: `home:pm25:${indoor.device_id}:${utcParts.date}:b${bucket6h}`,
+          format: (lang) =>
+            ({
+              ru: `🏠 <b>${room}:</b> повышен PM2.5 — <b>${pmVal} µg/m³</b>. Включите очиститель посильнее.`,
+              en: `🏠 <b>${room}:</b> elevated PM2.5 — <b>${pmVal} µg/m³</b>. Increase purifier speed.`,
+              uk: `🏠 <b>${room}:</b> підвищений PM2.5 — <b>${pmVal} µg/m³</b>. Збільште режим очищувача.`,
+              pl: `🏠 <b>${room}:</b> podwyższone PM2.5 — <b>${pmVal} µg/m³</b>. Zwiększ moc oczyszczacza.`,
+            })[lang],
+        });
+      }
+      if (indoor.humidity !== null && indoor.humidity < 35) {
+        const humVal = Math.round(indoor.humidity);
+        candidates.push({
+          key: `home:dry:${indoor.device_id}:${utcParts.date}:b${bucket6h}`,
+          format: (lang) =>
+            ({
+              ru: `💧 <b>${room}:</b> сухой воздух (<b>${humVal}%</b>). Стоит увлажнить помещение.`,
+              en: `💧 <b>${room}:</b> dry indoor air (<b>${humVal}%</b>). Consider humidifying.`,
+              uk: `💧 <b>${room}:</b> сухе повітря (<b>${humVal}%</b>). Варто зволожити кімнату.`,
+              pl: `💧 <b>${room}:</b> suche powietrze (<b>${humVal}%</b>). Warto nawilżyć pokój.`,
+            })[lang],
+        });
+      }
+      if (indoor.pre_filter_pct !== null && indoor.pre_filter_pct <= 10) {
+        const pct = indoor.pre_filter_pct;
+        candidates.push({
+          key: `home:prefilter:${indoor.device_id}:${Math.floor(nowSec / (3 * 86400))}`,
+          format: (lang) =>
+            ({
+              ru: `🛡 <b>${room}:</b> ресурс префильтра на исходе (<b>${pct}%</b>) — пора пропылесосить сетку.`,
+              en: `🛡 <b>${room}:</b> pre-filter life is low (<b>${pct}%</b>) — time to clean it.`,
+              uk: `🛡 <b>${room}:</b> ресурс префільтра завершується (<b>${pct}%</b>) — час очистити сітку.`,
+              pl: `🛡 <b>${room}:</b> niski stan filtra wstępnego (<b>${pct}%</b>) — czas na czyszczenie.`,
+            })[lang],
+        });
+      }
+    }
+
+    const tauronMax = await env.DB.prepare("SELECT MAX(ts) as last_ts FROM tauron_readings").first<{
+      last_ts: string | null;
+    }>();
+    if (tauronMax?.last_ts) {
+      const lastMs = Date.parse(`${tauronMax.last_ts.slice(0, 10)}T12:00:00Z`);
+      if (!Number.isNaN(lastMs) && nowMs - lastMs > 3 * 24 * 3600 * 1000) {
+        const lastDate = tauronMax.last_ts.slice(0, 10);
+        candidates.push({
+          key: `sync:tauron:stale:${utcParts.date}`,
+          format: (lang) =>
+            ({
+              ru: `⚠️ <b>Tauron eLicznik:</b> нет новых данных с <b>${lastDate}</b>. Проверьте sync на Raspberry Pi.`,
+              en: `⚠️ <b>Tauron eLicznik:</b> no new readings since <b>${lastDate}</b>. Check Raspberry Pi sync.`,
+              uk: `⚠️ <b>Tauron eLicznik:</b> немає нових даних із <b>${lastDate}</b>. Перевірте sync на Raspberry Pi.`,
+              pl: `⚠️ <b>Tauron eLicznik:</b> brak nowych danych od <b>${lastDate}</b>. Sprawdź sync na Raspberry Pi.`,
+            })[lang],
+        });
+      }
+    }
+
+    if (candidates.length === 0) return 0;
+
+    const pending: HomeAlertCandidate[] = [];
+    for (const c of candidates) {
+      const exists = await env.DB.prepare("SELECT 1 FROM system_alert_log WHERE alert_key = ?")
+        .bind(c.key)
+        .first();
+      if (!exists) pending.push(c);
+    }
+    if (pending.length === 0) return 0;
+
+    const recipients = await env.DB.prepare(
+      `SELECT t.chat_id, u.lang
+       FROM telegram_links t
+       JOIN users u ON u.id = t.user_id
+       WHERE t.blocked = 0`,
+    ).all<{ chat_id: number; lang: Lang }>();
+
+    let sent = 0;
+    for (const r of recipients.results) {
+      const text = pending.map((p) => p.format(r.lang)).join("\n");
+      const res = await sendTelegramMessage(token, r.chat_id, text, { fetchImpl });
+      if (res.blocked) {
+        await markTelegramBlocked(env.DB, r.chat_id);
+      } else if (res.ok) {
+        sent += 1;
+      }
+    }
+
+    if (sent > 0) {
+      await env.DB.batch(
+        pending.map((p) =>
+          env.DB.prepare("INSERT OR IGNORE INTO system_alert_log (alert_key) VALUES (?)").bind(p.key),
+        ),
+      );
+    }
+    await env.DB.prepare("DELETE FROM system_alert_log WHERE sent_at < unixepoch() - 1209600").run();
+    return sent;
+  } catch (err) {
+    console.error("home/sync alert check failed", err);
+    return 0;
+  }
+}
+
 export async function runScheduledAlerts(
   env: Env,
   nowMs = Date.now(),
@@ -352,161 +493,164 @@ export async function runScheduledAlerts(
     chat_id: number;
   }>();
 
-  if (rows.results.length === 0) return { checked: 0, sent: 0 };
+  let sent = 0;
 
-  // Группируем запросы к Open-Meteo по ячейке ~0.1° (~11 км)
-  const cellNeedsAq = new Map<string, boolean>();
-  for (const r of rows.results) {
-    const key = `${roundCoord(r.lat, 1)},${roundCoord(r.lon, 1)}`;
-    if (r.type === "pollen" || r.type === "daily_summary") cellNeedsAq.set(key, true);
-    else if (!cellNeedsAq.has(key)) cellNeedsAq.set(key, false);
-  }
+  if (rows.results.length > 0) {
+    // Группируем запросы к Open-Meteo по ячейке ~0.1° (~11 км)
+    const cellNeedsAq = new Map<string, boolean>();
+    for (const r of rows.results) {
+      const key = `${roundCoord(r.lat, 1)},${roundCoord(r.lon, 1)}`;
+      if (r.type === "pollen" || r.type === "daily_summary") cellNeedsAq.set(key, true);
+      else if (!cellNeedsAq.has(key)) cellNeedsAq.set(key, false);
+    }
 
-  const cellForecasts = new Map<string, ForecastData>();
-  for (const r of rows.results) {
-    const key = `${roundCoord(r.lat, 1)},${roundCoord(r.lon, 1)}`;
-    if (!cellForecasts.has(key)) {
-      try {
-        const { data } = await fetchForecast(r.lat, r.lon, {
-          includeAirQuality: cellNeedsAq.get(key) ?? false,
-          cacheCoordDecimals: 1,
-          fetchImpl,
-        });
-        cellForecasts.set(key, data);
-      } catch (err) {
-        console.error("cron forecast fetch failed", key, err);
+    const cellForecasts = new Map<string, ForecastData>();
+    for (const r of rows.results) {
+      const key = `${roundCoord(r.lat, 1)},${roundCoord(r.lon, 1)}`;
+      if (!cellForecasts.has(key)) {
+        try {
+          const { data } = await fetchForecast(r.lat, r.lon, {
+            includeAirQuality: cellNeedsAq.get(key) ?? false,
+            cacheCoordDecimals: 1,
+            fetchImpl,
+          });
+          cellForecasts.set(key, data);
+        } catch (err) {
+          console.error("cron forecast fetch failed", key, err);
+        }
       }
     }
-  }
 
-  // Объединяем сработавшие события по (chat_id, location_id)
-  const grouped = new Map<
-    string,
-    {
-      chatId: number;
-      lang: Lang;
-      units: Units;
-      locationName: string;
-      forecast: ForecastData;
-      items: TriggeredAlert[];
-    }
-  >();
-
-  for (const r of rows.results) {
-    const cellKey = `${roundCoord(r.lat, 1)},${roundCoord(r.lon, 1)}`;
-    const forecast = cellForecasts.get(cellKey);
-    if (!forecast) continue;
-
-    const triggered = evaluateAlertRule(
+    // Объединяем сработавшие события по (chat_id, location_id)
+    const grouped = new Map<
+      string,
       {
-        id: r.id,
-        userId: r.user_id,
+        chatId: number;
+        lang: Lang;
+        units: Units;
+        locationName: string;
+        forecast: ForecastData;
+        items: TriggeredAlert[];
+      }
+    >();
+
+    for (const r of rows.results) {
+      const cellKey = `${roundCoord(r.lat, 1)},${roundCoord(r.lon, 1)}`;
+      const forecast = cellForecasts.get(cellKey);
+      if (!forecast) continue;
+
+      const triggered = evaluateAlertRule(
+        {
+          id: r.id,
+          userId: r.user_id,
+          chatId: r.chat_id,
+          lang: r.lang,
+          units: r.units,
+          locationId: r.location_id,
+          locationName: r.loc_name,
+          lat: r.lat,
+          lon: r.lon,
+          type: r.type,
+          threshold: r.threshold,
+          leadHours: r.lead_hours,
+          sendAt: r.send_at,
+          quietFrom: r.quiet_from,
+          quietTo: r.quiet_to,
+        },
+        forecast,
+        nowMs,
+      );
+      if (!triggered) continue;
+
+      const dedupKey = r.is_shared === 1 ? `${triggered.eventKey}:c${r.chat_id}` : triggered.eventKey;
+
+      // Проверяем дедупликацию в alert_log
+      const alreadySent = await env.DB.prepare(
+        "SELECT 1 FROM alert_log WHERE rule_id = ? AND event_key = ?",
+      )
+        .bind(triggered.ruleId, dedupKey)
+        .first();
+      if (alreadySent) continue;
+
+      const groupKey = `${r.chat_id}:${r.location_id}`;
+      const existing = grouped.get(groupKey) ?? {
         chatId: r.chat_id,
         lang: r.lang,
         units: r.units,
-        locationId: r.location_id,
         locationName: r.loc_name,
-        lat: r.lat,
-        lon: r.lon,
-        type: r.type,
-        threshold: r.threshold,
-        leadHours: r.lead_hours,
-        sendAt: r.send_at,
-        quietFrom: r.quiet_from,
-        quietTo: r.quiet_to,
-      },
-      forecast,
-      nowMs,
-    );
-    if (!triggered) continue;
-
-    const dedupKey = r.is_shared === 1 ? `${triggered.eventKey}:c${r.chat_id}` : triggered.eventKey;
-
-    // Проверяем дедупликацию в alert_log
-    const alreadySent = await env.DB.prepare(
-      "SELECT 1 FROM alert_log WHERE rule_id = ? AND event_key = ?",
-    )
-      .bind(triggered.ruleId, dedupKey)
-      .first();
-    if (alreadySent) continue;
-
-    const groupKey = `${r.chat_id}:${r.location_id}`;
-    const existing = grouped.get(groupKey) ?? {
-      chatId: r.chat_id,
-      lang: r.lang,
-      units: r.units,
-      locationName: r.loc_name,
-      forecast,
-      items: [],
-    };
-    existing.items.push({ ...triggered, eventKey: dedupKey });
-    grouped.set(groupKey, existing);
-  }
-
-  const dailyGroup = Array.from(grouped.values()).find((g) =>
-    g.items.some((item) => item.type === "daily_summary"),
-  );
-  const localTodayIso = dailyGroup
-    ? getLocalDateTimeParts(nowMs, dailyGroup.forecast.location.utcOffsetSeconds).date
-    : "";
-  const [freshIndoor, recentTauron] = dailyGroup
-    ? await Promise.all([
-        getFreshIndoorForBot(env.DB, Math.floor(nowMs / 1000)),
-        getTauronMorningReportForBot(env.DB, localTodayIso),
-      ])
-    : [null, null];
-
-  let sent = 0;
-  for (const group of grouped.values()) {
-    const header = ALERT_TEMPLATES[group.lang].header(group.locationName);
-    const lines = await Promise.all(
-      group.items.map(async (item) => {
-        if (item.type !== "daily_summary") return item.line;
-        const summaryRes = await generateDailySummary(
-          group.forecast,
-          group.locationName,
-          group.lang,
-          group.units,
-          env,
-          { fetchImpl },
-        );
-        const parts = [
-          item.line,
-          `🧥 <b>${CLOTHING_LABEL[group.lang]}:</b> ${escapeHtml(summaryRes.sections.dayClothing)}`,
-          `🌿 <b>${ALLERGENS_LABEL[group.lang]}:</b> ${escapeHtml(summaryRes.sections.airAllergens)}`,
-        ];
-        if (freshIndoor) {
-          parts.push(formatBotIndoorLine(freshIndoor, group.lang, group.units));
-        }
-        if (recentTauron) {
-          parts.push(formatBotTauronLine(recentTauron, group.lang));
-        }
-        return parts.join("\n");
-      }),
-    );
-    const text = [header, ...lines].join("\n");
-    const res = await sendTelegramMessage(token, group.chatId, text, { fetchImpl });
-
-    if (res.blocked) {
-      await markTelegramBlocked(env.DB, group.chatId);
-      continue;
+        forecast,
+        items: [],
+      };
+      existing.items.push({ ...triggered, eventKey: dedupKey });
+      grouped.set(groupKey, existing);
     }
 
-    if (res.ok) {
-      sent += 1;
-      await env.DB.batch(
-        group.items.map((item) =>
-          env.DB.prepare("INSERT OR IGNORE INTO alert_log (rule_id, event_key) VALUES (?, ?)").bind(
-            item.ruleId,
-            item.eventKey,
-          ),
-        ),
+    const dailyGroup = Array.from(grouped.values()).find((g) =>
+      g.items.some((item) => item.type === "daily_summary"),
+    );
+    const localTodayIso = dailyGroup
+      ? getLocalDateTimeParts(nowMs, dailyGroup.forecast.location.utcOffsetSeconds).date
+      : "";
+    const [freshIndoor, recentTauron] = dailyGroup
+      ? await Promise.all([
+          getFreshIndoorForBot(env.DB, Math.floor(nowMs / 1000)),
+          getTauronMorningReportForBot(env.DB, localTodayIso),
+        ])
+      : [null, null];
+
+    for (const group of grouped.values()) {
+      const header = ALERT_TEMPLATES[group.lang].header(group.locationName);
+      const lines = await Promise.all(
+        group.items.map(async (item) => {
+          if (item.type !== "daily_summary") return item.line;
+          const summaryRes = await generateDailySummary(
+            group.forecast,
+            group.locationName,
+            group.lang,
+            group.units,
+            env,
+            { fetchImpl },
+          );
+          const parts = [
+            item.line,
+            `🧥 <b>${CLOTHING_LABEL[group.lang]}:</b> ${escapeHtml(summaryRes.sections.dayClothing)}`,
+            `🌿 <b>${ALLERGENS_LABEL[group.lang]}:</b> ${escapeHtml(summaryRes.sections.airAllergens)}`,
+          ];
+          if (freshIndoor) {
+            parts.push(formatBotIndoorLine(freshIndoor, group.lang, group.units));
+          }
+          if (recentTauron) {
+            parts.push(formatBotTauronLine(recentTauron, group.lang));
+          }
+          return parts.join("\n");
+        }),
       );
+      const text = [header, ...lines].join("\n");
+      const res = await sendTelegramMessage(token, group.chatId, text, { fetchImpl });
+
+      if (res.blocked) {
+        await markTelegramBlocked(env.DB, group.chatId);
+        continue;
+      }
+
+      if (res.ok) {
+        sent += 1;
+        await env.DB.batch(
+          group.items.map((item) =>
+            env.DB.prepare("INSERT OR IGNORE INTO alert_log (rule_id, event_key) VALUES (?, ?)").bind(
+              item.ruleId,
+              item.eventKey,
+            ),
+          ),
+        );
+      }
     }
+
+    // Чистим старый журнал оповещений (> 7 дней)
+    await env.DB.prepare("DELETE FROM alert_log WHERE sent_at < unixepoch() - 604800").run();
   }
 
-  // Чистим старый журнал оповещений (> 7 дней)
-  await env.DB.prepare("DELETE FROM alert_log WHERE sent_at < unixepoch() - 604800").run();
+  sent += await runHomeAndSyncAlerts(env, token, nowMs, fetchImpl);
 
   return { checked: rows.results.length, sent };
 }
