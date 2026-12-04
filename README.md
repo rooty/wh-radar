@@ -170,24 +170,28 @@ curl -fsS -X POST "https://<your-worker>.workers.dev/api/cron/alerts" \
 | `POST /api/telegram/sync-commands` | Sync localized slash commands to Telegram Bot API |
 | `GET /api/indoor` | Read latest indoor air-quality sensor readings, 24h stats & trend |
 | `POST /api/indoor` | Push indoor sensor telemetry (e.g., Philips Air Performer) with `X-Cron-Secret` |
-| `GET /api/energy` | Read Tauron electricity summaries (day, 7d, 14d, 12m, hourly) |
+| `POST /api/indoor/control` | Queue Philips CoAP control commands (`power`, `mode`, `function`, `targetTemp`) for Telegram-linked sessions |
+| `GET /api/indoor/commands` | Poll pending CoAP commands (`X-Cron-Secret`) & acknowledge via `/ack` |
+| `GET /api/energy` | Read Tauron electricity summaries (day, 7d, 14d + °C, 12m, forecast, YoY, billing cycle, hourly) |
 | `POST /api/energy` | Upsert hourly Tauron eLicznik readings in batches with `X-Cron-Secret` |
 
 ---
 
 ## Optional: Philips Air Performer & Tauron eLicznik
 
-- **Philips Air Performer (`AMF765` / `AMF870`)**: stream local CoAP (`UDP 5683`) room temperature, humidity, PM2.5, allergen index (IAI), gas/VOC, and filter health into `wh-radar` (`24h` chart + Telegram `/home`, `/now`, morning summary, and automated PM2.5 / dry air / filter alerts):
+- **Philips Air Performer (`AMF765` / `AMF870`)**: stream local CoAP (`UDP 5683`) room temperature, humidity, PM2.5, allergen index (IAI), gas/VOC, and filter health, plus remote CoAP control (`Auto`/`Sleep`/`Turbo`, fan/circulation/heating + target °C) from the `Home & Energy` tab and `/home` Telegram inline buttons, indoor↔outdoor ventilation advice, and offline >35 min heartbeat + recovery alerts:
 
 ```bash
 uv run --with aioairctrl python3 scripts/philips-collector.py \
   --host 192.168.0.101 \
   --url https://<your-worker>.workers.dev/api/indoor \
   --secret "<CRON_SECRET>" \
+  --poll-commands \
+  --command-interval 15 \
   --interval 300
 ```
 
-- **Tauron eLicznik (`elicznik`)**: sync hourly electricity readings to local SQLite and Cloudflare D1 (`14d` / `12m` / `24h` charts with axes, G11 PLN rate estimator, `/energy` bot command, morning summary, and stale-sync alerts):
+- **Tauron eLicznik (`elicznik`)**: sync hourly electricity readings to local SQLite and Cloudflare D1 (`14d` with outdoor mean °C / `12m` / `24h` charts, G11 end-of-month PLN forecast, YoY comparison, 2-month billing-cycle tracker, `/energy` bot command, morning summary, and stale-sync alerts):
 
 ```bash
 python3 scripts/tauron-collector.py \
@@ -202,14 +206,14 @@ python3 scripts/tauron-collector.py \
 
 ```text
 src/
-  components/    React UI cards (Forecast, AI Briefing, IndoorAirCard, TauronEnergyCard, RadarMap, AlertsPanel, ...)
+  components/    React UI cards (Forecast, AI Briefing, HomeEnergySummaryStrip, IndoorAirCard, TauronEnergyCard, RadarMap, AlertsPanel, ...)
   hooks/         Preferences (localStorage + D1 sync) and TanStack Query hooks
   i18n/          Frontend translations (ru, en, uk, pl)
 worker/
-  routes/        Hono API routes (/api/forecast, /api/alerts, /api/indoor, /api/energy, /api/telegram, /api/me, ...)
+  routes/        Hono API routes (/api/forecast, /api/alerts, /api/indoor, /api/indoor/control, /api/energy, /api/telegram, /api/me, ...)
   services/      Weather, Geocoding, Radar, AI Summary, Indoor, Tauron, Alerts, Telegram bot, Session, D1
 shared/          Shared types, WMO codes, unit conversions, rule labels, bot commands & i18n
-migrations/      Cloudflare D1 SQL migrations (0001..0006)
+migrations/      Cloudflare D1 SQL migrations (0001..0007)
 scripts/         Optional local collectors (philips-collector.py, tauron-collector.py)
 docs/            Screenshots and documentation assets
 ```

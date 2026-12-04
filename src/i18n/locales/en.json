@@ -69,6 +69,7 @@
   },
   "nav": {
     "forecast": "Forecast",
+    "home": "Home & Energy",
     "radar": "Precipitation Radar",
     "alerts": "Telegram Alerts",
     "comingSoon": "Coming soon"
@@ -198,6 +199,28 @@
       "comfort": "comfortable",
       "humid": "humid"
     },
+    "advice": {
+      "keep_closed": "Keep windows closed — elevated PM2.5 outside",
+      "ventilate": "Good time to air out — cleaner air outside",
+      "humidify": "Dry indoor air (<35%) — consider humidifying",
+      "good": "Indoor climate looks balanced"
+    },
+    "ctrl": {
+      "title": "Purifier controls",
+      "powerOn": "Turn on",
+      "powerOff": "Turn off",
+      "auto": "Auto",
+      "sleep": "Sleep",
+      "turbo": "Turbo",
+      "fan": "Fan",
+      "circulation": "Circulation",
+      "heating": "Heating",
+      "targetTemp": "Target {{temp}}°C",
+      "pending": "Command queued…",
+      "sent": "Command queued (~15s)",
+      "linkRequired": "Link Telegram to control the device remotely",
+      "linkBtn": "Link Telegram"
+    },
     "history24h": "24-hour trend"
   },
   "energy": {
@@ -207,6 +230,10 @@
     "lastDay": "Day ({{date}})",
     "last7": "Last 7 days",
     "month": "Month ({{month}})",
+    "forecastMonth": "Month forecast: ~{{kwh}} ({{pln}} zł)",
+    "yoy": "vs {{ym}}: {{diff}}",
+    "cycleTitle": "Cycle {{from}}–{{to}}",
+    "cycleProgress": "{{elapsed}}/{{total}}d",
     "prevMonth": "prev {{val}}",
     "prevMonthCost": "prev ~{{val}} zł",
     "tariff": "G11 · Rate",
@@ -216,7 +243,12 @@
     "tab14d": "14 days",
     "tab12m": "12 months",
     "dailyChart": "Daily usage (14 days)",
+    "tempHint": "Hover any bar for cost and outdoor mean °C",
     "monthlyChart": "Monthly usage",
     "hourlyChart": "Hourly profile ({{date}})"
+  },
+  "homeStrip": {
+    "title": "Home & Energy",
+    "open": "Details"
   }
 }

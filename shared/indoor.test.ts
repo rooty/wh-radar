@@ -1,5 +1,10 @@
 import { describe, expect, it } from "vitest";
-import { isIndoorStale, normalizeIndoorPayload } from "./indoor";
+import {
+  buildPhilipsCommandPayload,
+  computeVentilationAdvice,
+  isIndoorStale,
+  normalizeIndoorPayload,
+} from "./indoor";
 
 describe("normalizeIndoorPayload", () => {
   it("parses raw Philips AMF870/15 CoAP payload", () => {
@@ -10,6 +15,8 @@ describe("normalizeIndoorPayload", () => {
       DeviceId: "a3221a2181e811edac7f77a30c2f43ae",
       rssi: -52,
       D03102: 1,
+      D0310A: 2,
+      D0310C: 17,
       D0310E: 23,
       D03120: 1,
       D03221: 4,
@@ -34,6 +41,8 @@ describe("normalizeIndoorPayload", () => {
       allergenIndex: 1,
       gasLevel: 1,
       powerOn: true,
+      fanMode: "sleep",
+      functionMode: "circulation",
       targetTemp: 23,
       preFilterPct: 47,
       hepaFilterPct: 85,
@@ -67,5 +76,26 @@ describe("normalizeIndoorPayload", () => {
   it("detects stale timestamps accurately", () => {
     expect(isIndoorStale(1_000, 1_500)).toBe(false);
     expect(isIndoorStale(1_000, 3_000)).toBe(true);
+  });
+
+  it("builds Philips CoAP control payloads and ventilation advice", () => {
+    expect(buildPhilipsCommandPayload({ kind: "power", power: false })).toEqual({
+      action: "power:off",
+      coap: { D03102: 0 },
+    });
+    expect(buildPhilipsCommandPayload({ kind: "mode", mode: "turbo" })).toEqual({
+      action: "mode:turbo",
+      coap: { D03102: 1, D0310C: 18 },
+    });
+    expect(buildPhilipsCommandPayload({ kind: "targetTemp", temp: 22 })).toEqual({
+      action: "temp:22",
+      coap: { D03102: 1, D0310A: 3, D0310E: 22 },
+    });
+    expect(buildPhilipsCommandPayload({ kind: "targetTemp", temp: 40 })).toBeNull();
+
+    expect(computeVentilationAdvice({ pm25: 4, humidity: 45, gasLevel: 1 }, 42)).toBe("keep_closed");
+    expect(computeVentilationAdvice({ pm25: 18, humidity: 50, gasLevel: 1 }, 8)).toBe("ventilate");
+    expect(computeVentilationAdvice({ pm25: 3, humidity: 29, gasLevel: 1 }, 8)).toBe("humidify");
+    expect(computeVentilationAdvice({ pm25: 3, humidity: 50, gasLevel: 1 }, 8)).toBe("good");
   });
 });

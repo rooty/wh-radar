@@ -1,9 +1,28 @@
-import { Droplets, Flower2, Gauge, Home, ShieldCheck, Thermometer, Wind } from "lucide-react";
+import { useQuery } from "@tanstack/react-query";
+import {
+  Droplets,
+  Flame,
+  Flower2,
+  Gauge,
+  Home,
+  Minus,
+  Plus,
+  Power,
+  ShieldCheck,
+  SlidersHorizontal,
+  Thermometer,
+  Wind,
+} from "lucide-react";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
+import { computeVentilationAdvice, type IndoorControlInput } from "../../shared/indoor";
 import { convertTemp, formatTemp } from "../../shared/units";
 import type { Units } from "../../shared/weather";
-import { useIndoorQuery } from "../hooks/useWeatherQueries";
+import {
+  IndoorControlError,
+  useIndoorControlMutation,
+  useIndoorQuery,
+} from "../hooks/useWeatherQueries";
 import type { TimeFormat } from "../types/preferences";
 import { BarChartWithAxes, type BarDatum } from "./BarChartWithAxes";
 
@@ -12,6 +31,7 @@ interface IndoorAirCardProps {
   timeFormat: TimeFormat;
   outdoorTemp?: number | null;
   outdoorPm25?: number | null;
+  onOpenAlerts?: () => void;
 }
 
 type IndoorMetric = "temp" | "humidity" | "pm25";
@@ -43,11 +63,37 @@ export function IndoorAirCard({
   timeFormat,
   outdoorTemp = null,
   outdoorPm25 = null,
+  onOpenAlerts,
 }: IndoorAirCardProps) {
   const { t } = useTranslation();
   const indoorQuery = useIndoorQuery();
+  const controlMutation = useIndoorControlMutation();
+  const meQuery = useQuery<{ telegram?: { linked?: boolean } }>({
+    queryKey: ["me"],
+    staleTime: 60 * 1000,
+    queryFn: async () => {
+      const res = await fetch("/api/me");
+      if (!res.ok) return {};
+      return (await res.json()) as { telegram?: { linked?: boolean } };
+    },
+  });
   const [metric, setMetric] = useState<IndoorMetric>("temp");
+  const [sentFlashDeviceId, setSentFlashDeviceId] = useState<string | null>(null);
   const devices = indoorQuery.data?.devices ?? [];
+  const pendingCount = indoorQuery.data?.pendingCount ?? 0;
+  const isTelegramLinked = Boolean(meQuery.data?.telegram?.linked);
+
+  const sendControl = (deviceId: string, input: IndoorControlInput) => {
+    setSentFlashDeviceId(null);
+    controlMutation.mutate(
+      { deviceId, input },
+      {
+        onSuccess: () => {
+          setSentFlashDeviceId(deviceId);
+        },
+      },
+    );
+  };
 
   if (devices.length === 0) return null;
 
@@ -56,6 +102,8 @@ export function IndoorAirCard({
       {devices.map((device) => {
         const level = pm25Level(device.pm25);
         const humState = humidityComfort(device.humidity);
+        const advice = computeVentilationAdvice(device, outdoorPm25);
+        const targetTempVal = device.targetTemp ?? 22;
         const tempDelta =
           device.temperature !== null && outdoorTemp !== null
             ? Math.round((device.temperature - outdoorTemp) * 10) / 10
@@ -123,6 +171,19 @@ export function IndoorAirCard({
                   }`}
                 >
                   {device.powerOn ? t("indoor.on") : t("indoor.off")}
+                  {device.powerOn && (device.functionMode || device.fanMode)
+                    ? ` · ${[
+                        device.functionMode ? t(`indoor.ctrl.${device.functionMode}`) : null,
+                        device.fanMode && device.fanMode !== "speed"
+                          ? t(`indoor.ctrl.${device.fanMode}`)
+                          : null,
+                        device.functionMode === "heating" && device.targetTemp !== null
+                          ? `${device.targetTemp}°C`
+                          : null,
+                      ]
+                        .filter(Boolean)
+                        .join(" · ")}`
+                    : ""}
                 </span>
                 <span
                   className={`rounded-lg px-2 py-0.5 font-medium ${
@@ -146,6 +207,20 @@ export function IndoorAirCard({
                   {formatEpochClock(device.recordedAt, timeFormat)}
                 </span>
               </div>
+            </div>
+
+            <div
+              className={`mt-3 rounded-2xl px-3.5 py-2 text-xs font-medium ${
+                advice === "keep_closed"
+                  ? "bg-rose-500/10 text-rose-600 dark:text-rose-300"
+                  : advice === "ventilate"
+                    ? "bg-sky-500/10 text-sky-700 dark:text-sky-300"
+                    : advice === "humidify"
+                      ? "bg-amber-500/10 text-amber-700 dark:text-amber-300"
+                      : "bg-emerald-500/10 text-emerald-700 dark:text-emerald-300"
+              }`}
+            >
+              {t(`indoor.advice.${advice}`)}
             </div>
 
             <dl className="mt-4 grid grid-cols-2 gap-2.5 sm:grid-cols-3">
@@ -237,6 +312,135 @@ export function IndoorAirCard({
                 </dd>
               </div>
             </dl>
+
+            <div className="mt-4 rounded-2xl border border-[var(--border)] bg-[var(--surface-muted)]/60 p-3">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <span className="inline-flex items-center gap-1.5 text-xs font-medium text-[var(--ink-muted)]">
+                  <SlidersHorizontal className="h-3.5 w-3.5" aria-hidden="true" />
+                  {t("indoor.ctrl.title")}
+                </span>
+                {pendingCount > 0 ? (
+                  <span className="text-xs font-medium text-amber-600 dark:text-amber-400">
+                    {t("indoor.ctrl.pending")}
+                  </span>
+                ) : sentFlashDeviceId === device.deviceId ? (
+                  <span className="text-xs font-medium text-emerald-600 dark:text-emerald-400">
+                    {t("indoor.ctrl.sent")}
+                  </span>
+                ) : null}
+              </div>
+
+              {!isTelegramLinked ? (
+                <div className="mt-2 flex flex-wrap items-center justify-between gap-2 text-xs text-[var(--ink-muted)]">
+                  <span>{t("indoor.ctrl.linkRequired")}</span>
+                  {onOpenAlerts && (
+                    <button
+                      type="button"
+                      onClick={onOpenAlerts}
+                      className="rounded-lg bg-[var(--accent)] px-2.5 py-1 font-medium text-white hover:opacity-90"
+                    >
+                      {t("indoor.ctrl.linkBtn")}
+                    </button>
+                  )}
+                </div>
+              ) : (
+                <div className="mt-2.5 flex flex-wrap items-center gap-2">
+                  <button
+                    type="button"
+                    disabled={controlMutation.isPending}
+                    onClick={() =>
+                      sendControl(device.deviceId, { kind: "power", power: !device.powerOn })
+                    }
+                    className={`inline-flex items-center gap-1 rounded-xl border px-2.5 py-1.5 text-xs font-medium transition-colors disabled:opacity-50 ${
+                      device.powerOn
+                        ? "border-emerald-500/40 bg-emerald-500/15 text-emerald-700 dark:text-emerald-300"
+                        : "border-[var(--border)] bg-[var(--surface)] text-[var(--ink)] hover:border-[var(--accent)]"
+                    }`}
+                  >
+                    <Power className="h-3.5 w-3.5" aria-hidden="true" />
+                    {device.powerOn ? t("indoor.ctrl.powerOff") : t("indoor.ctrl.powerOn")}
+                  </button>
+
+                  {(["auto", "sleep", "turbo"] as const).map((m) => (
+                    <button
+                      key={m}
+                      type="button"
+                      disabled={controlMutation.isPending}
+                      onClick={() => sendControl(device.deviceId, { kind: "mode", mode: m })}
+                      className={`rounded-xl border px-2.5 py-1.5 text-xs font-medium transition-colors disabled:opacity-50 ${
+                        device.powerOn && device.fanMode === m
+                          ? "border-[var(--accent)] bg-[var(--accent)]/15 text-[var(--accent)]"
+                          : "border-[var(--border)] bg-[var(--surface)] text-[var(--ink)] hover:border-[var(--accent)]"
+                      }`}
+                    >
+                      {t(`indoor.ctrl.${m}`)}
+                    </button>
+                  ))}
+
+                  <span className="mx-0.5 hidden h-4 w-px bg-[var(--border)] sm:inline-block" />
+
+                  {(["fan", "circulation", "heating"] as const).map((fn) => (
+                    <button
+                      key={fn}
+                      type="button"
+                      disabled={controlMutation.isPending}
+                      onClick={() => sendControl(device.deviceId, { kind: "function", fn })}
+                      className={`inline-flex items-center gap-1 rounded-xl border px-2.5 py-1.5 text-xs font-medium transition-colors disabled:opacity-50 ${
+                        device.powerOn && device.functionMode === fn
+                          ? "border-amber-500/60 bg-amber-500/15 text-amber-700 dark:text-amber-300"
+                          : "border-[var(--border)] bg-[var(--surface)] text-[var(--ink)] hover:border-[var(--accent)]"
+                      }`}
+                    >
+                      {fn === "heating" && <Flame className="h-3 w-3" aria-hidden="true" />}
+                      {t(`indoor.ctrl.${fn}`)}
+                    </button>
+                  ))}
+
+                  <div className="inline-flex items-center gap-1 rounded-xl border border-[var(--border)] bg-[var(--surface)] px-1.5 py-0.5 text-xs">
+                    <button
+                      type="button"
+                      disabled={controlMutation.isPending || targetTempVal <= 15}
+                      onClick={() =>
+                        sendControl(device.deviceId, {
+                          kind: "targetTemp",
+                          temp: Math.max(15, targetTempVal - 1),
+                        })
+                      }
+                      aria-label="-1°C"
+                      className="rounded-md p-1 text-[var(--ink-muted)] hover:text-[var(--ink)] disabled:opacity-40"
+                    >
+                      <Minus className="h-3 w-3" />
+                    </button>
+                    <span className="px-1 font-medium tabular-nums">
+                      {t("indoor.ctrl.targetTemp", { temp: targetTempVal })}
+                    </span>
+                    <button
+                      type="button"
+                      disabled={controlMutation.isPending || targetTempVal >= 30}
+                      onClick={() =>
+                        sendControl(device.deviceId, {
+                          kind: "targetTemp",
+                          temp: Math.min(30, targetTempVal + 1),
+                        })
+                      }
+                      aria-label="+1°C"
+                      className="rounded-md p-1 text-[var(--ink-muted)] hover:text-[var(--ink)] disabled:opacity-40"
+                    >
+                      <Plus className="h-3 w-3" />
+                    </button>
+                  </div>
+                </div>
+              )}
+
+              {controlMutation.isError && (
+                <p className="mt-2 text-xs text-rose-500">
+                  {controlMutation.error instanceof IndoorControlError &&
+                  controlMutation.error.status === 401
+                    ? t("indoor.ctrl.linkRequired")
+                    : controlMutation.error.message}
+                </p>
+              )}
+            </div>
 
             {chartBars.length > 1 && (
               <div className="mt-4">

@@ -69,6 +69,7 @@
   },
   "nav": {
     "forecast": "Prognoza",
+    "home": "Dom i energia",
     "radar": "Radar opadów",
     "alerts": "Alerty Telegram",
     "comingSoon": "Wkrótce"
@@ -198,6 +199,28 @@
       "comfort": "komfortowo",
       "humid": "wilgotno"
     },
+    "advice": {
+      "keep_closed": "Lepiej nie wietrzyć — wysokie PM2.5 na zewnątrz",
+      "ventilate": "Dobry moment na wietrzenie — czystsze powietrze",
+      "humidify": "Suche powietrze (<35%) — warto nawilżyć",
+      "good": "Klimat w domu w normie"
+    },
+    "ctrl": {
+      "title": "Sterowanie oczyszczaczem",
+      "powerOn": "Włącz",
+      "powerOff": "Wyłącz",
+      "auto": "Auto",
+      "sleep": "Sleep",
+      "turbo": "Turbo",
+      "fan": "Wentylator",
+      "circulation": "Cyrkulacja",
+      "heating": "Grzanie",
+      "targetTemp": "Cel {{temp}}°C",
+      "pending": "Polecenie w kolejce…",
+      "sent": "Wysłano polecenie (~15 s)",
+      "linkRequired": "Połącz Telegrama, aby sterować urządzeniem",
+      "linkBtn": "Połącz Telegram"
+    },
     "history24h": "Dynamika 24h"
   },
   "energy": {
@@ -207,6 +230,10 @@
     "lastDay": "Dzień ({{date}})",
     "last7": "Ostatnie 7 dni",
     "month": "Miesiąc ({{month}})",
+    "forecastMonth": "Prognoza miesiąca: ~{{kwh}} ({{pln}} zł)",
+    "yoy": "Do {{ym}}: {{diff}}",
+    "cycleTitle": "Okres {{from}}–{{to}}",
+    "cycleProgress": "{{elapsed}}/{{total}} dn.",
     "prevMonth": "poprz. {{val}}",
     "prevMonthCost": "poprz. ~{{val}} zł",
     "tariff": "G11 · Taryfa",
@@ -216,7 +243,12 @@
     "tab14d": "14 dni",
     "tab12m": "12 miesięcy",
     "dailyChart": "Zużycie dzienne (14 dni)",
+    "tempHint": "Najedź na słupek, aby zobaczyć koszt i śr. °C",
     "monthlyChart": "Zużycie miesięczne",
     "hourlyChart": "Profil godzinowy ({{date}})"
+  },
+  "homeStrip": {
+    "title": "Dom i energia",
+    "open": "Szczegóły"
   }
 }

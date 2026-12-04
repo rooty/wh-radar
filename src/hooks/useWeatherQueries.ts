@@ -1,17 +1,23 @@
-import { useQuery } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
 import type { Lang } from "../../shared/i18n";
-import type { IndoorApiResponse } from "../../shared/indoor";
+import type { IndoorApiResponse, IndoorControlInput } from "../../shared/indoor";
 import type { TauronSummaryDTO } from "../../shared/tauron";
 import type { ForecastData, GeoLocationResult } from "../../shared/weather";
 import type { SavedLocation } from "../types/preferences";
 
-export function useEnergyQuery() {
+export function useEnergyQuery(lat?: number, lon?: number) {
+  const hasCoords =
+    typeof lat === "number" && Number.isFinite(lat) && typeof lon === "number" && Number.isFinite(lon);
+  const roundedLat = hasCoords ? Math.round(lat * 100) / 100 : null;
+  const roundedLon = hasCoords ? Math.round(lon * 100) / 100 : null;
+
   return useQuery<TauronSummaryDTO>({
-    queryKey: ["energy"],
+    queryKey: ["energy", roundedLat, roundedLon],
     staleTime: 5 * 60 * 1000,
     queryFn: async () => {
-      const res = await fetch("/api/energy");
+      const qs = hasCoords ? `?lat=${lat}&lon=${lon}` : "";
+      const res = await fetch(`/api/energy${qs}`);
       if (!res.ok) {
         throw new Error(`Energy error: ${res.status}`);
       }
@@ -31,6 +37,40 @@ export function useIndoorQuery() {
         throw new Error(`Indoor error: ${res.status}`);
       }
       return (await res.json()) as IndoorApiResponse;
+    },
+  });
+}
+
+export class IndoorControlError extends Error {
+  status: number;
+  constructor(message: string, status: number) {
+    super(message);
+    this.status = status;
+  }
+}
+
+export function useIndoorControlMutation() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: async (params: { deviceId: string; input: IndoorControlInput }) => {
+      const res = await fetch("/api/indoor/control", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ deviceId: params.deviceId, ...params.input }),
+      });
+      if (!res.ok) {
+        const body = (await res.json().catch(() => ({}))) as { error?: string };
+        throw new IndoorControlError(body.error || `Error ${res.status}`, res.status);
+      }
+      return res.json();
+    },
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: ["indoor"] });
+      for (const delay of [4000, 10000, 18000]) {
+        window.setTimeout(() => {
+          void queryClient.invalidateQueries({ queryKey: ["indoor"] });
+        }, delay);
+      }
     },
   });
 }

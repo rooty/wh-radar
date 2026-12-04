@@ -385,6 +385,28 @@ async function runHomeAndSyncAlerts(
       }
     }
 
+    const latestAny = await env.DB.prepare(
+      `SELECT device_id, room_name, recorded_at
+       FROM indoor_latest
+       ORDER BY recorded_at DESC
+       LIMIT 1`,
+    ).first<{ device_id: string; room_name: string; recorded_at: number }>();
+
+    if (latestAny && nowSec - latestAny.recorded_at > 35 * 60) {
+      const room = escapeHtml(latestAny.room_name);
+      const offlineMin = Math.round((nowSec - latestAny.recorded_at) / 60);
+      candidates.push({
+        key: `home:offline:${latestAny.device_id}`,
+        format: (lang) =>
+          ({
+            ru: `⚠️ <b>${room}:</b> дом офлайн ${offlineMin} мин — возможно, пропал свет или интернет.`,
+            en: `⚠️ <b>${room}:</b> home sensor offline for ${offlineMin} min — power or internet may be down.`,
+            uk: `⚠️ <b>${room}:</b> дім офлайн ${offlineMin} хв — можливо, зникло світло або інтернет.`,
+            pl: `⚠️ <b>${room}:</b> czujnik offline od ${offlineMin} min — możliwy brak prądu lub internetu.`,
+          })[lang],
+      });
+    }
+
     const tauronMax = await env.DB.prepare("SELECT MAX(ts) as last_ts FROM tauron_readings").first<{
       last_ts: string | null;
     }>();

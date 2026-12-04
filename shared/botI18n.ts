@@ -209,6 +209,17 @@ const HOME_REPORT_LABELS: Record<
     hum: string;
     filters: string;
     stale: string;
+    mode: string;
+    queued: (action: string) => string;
+    noDevice: string;
+    btnOff: string;
+    btnOn: string;
+    btnAuto: string;
+    btnSleep: string;
+    btnTurbo: string;
+    btnFan: string;
+    btnCirc: string;
+    btnHeat: string;
   }
 > = {
   ru: {
@@ -219,6 +230,17 @@ const HOME_REPORT_LABELS: Record<
     hum: "Влажность",
     filters: "Фильтры",
     stale: "устарело",
+    mode: "Режим",
+    queued: (a) => `⏳ Команда (${a}) поставлена в очередь`,
+    noDevice: "❌ Устройство не найдено",
+    btnOff: "⏻ Выкл",
+    btnOn: "⏻ Вкл",
+    btnAuto: "🌿 Auto",
+    btnSleep: "🌙 Sleep",
+    btnTurbo: "⚡ Turbo",
+    btnFan: "💨 Вент",
+    btnCirc: "🌀 Цирк",
+    btnHeat: "🔥 22°C",
   },
   en: {
     empty: "🏠 No indoor sensor readings yet.",
@@ -228,6 +250,17 @@ const HOME_REPORT_LABELS: Record<
     hum: "Humidity",
     filters: "Filters",
     stale: "stale",
+    mode: "Mode",
+    queued: (a) => `⏳ Command (${a}) queued`,
+    noDevice: "❌ Device not found",
+    btnOff: "⏻ Off",
+    btnOn: "⏻ On",
+    btnAuto: "🌿 Auto",
+    btnSleep: "🌙 Sleep",
+    btnTurbo: "⚡ Turbo",
+    btnFan: "💨 Fan",
+    btnCirc: "🌀 Circ",
+    btnHeat: "🔥 22°C",
   },
   uk: {
     empty: "🏠 Даних із домашнього датчика поки немає.",
@@ -237,6 +270,17 @@ const HOME_REPORT_LABELS: Record<
     hum: "Вологість",
     filters: "Фільтри",
     stale: "застаріло",
+    mode: "Режим",
+    queued: (a) => `⏳ Команду (${a}) поставлено в чергу`,
+    noDevice: "❌ Пристрій не знайдено",
+    btnOff: "⏻ Вимк",
+    btnOn: "⏻ Увімк",
+    btnAuto: "🌿 Auto",
+    btnSleep: "🌙 Sleep",
+    btnTurbo: "⚡ Turbo",
+    btnFan: "💨 Вент",
+    btnCirc: "🌀 Цирк",
+    btnHeat: "🔥 22°C",
   },
   pl: {
     empty: "🏠 Brak jeszcze odczytów z czujnika w domu.",
@@ -246,8 +290,48 @@ const HOME_REPORT_LABELS: Record<
     hum: "Wilgotność",
     filters: "Filtry",
     stale: "nieaktualne",
+    mode: "Tryb",
+    queued: (a) => `⏳ Polecenie (${a}) w kolejce`,
+    noDevice: "❌ Nie znaleziono urządzenia",
+    btnOff: "⏻ Wył.",
+    btnOn: "⏻ Wł.",
+    btnAuto: "🌿 Auto",
+    btnSleep: "🌙 Sleep",
+    btnTurbo: "⚡ Turbo",
+    btnFan: "💨 Went",
+    btnCirc: "🌀 Cyrk",
+    btnHeat: "🔥 22°C",
   },
 };
+
+export function getHomeControlToast(lang: Lang, action: string | null): string {
+  const lbl = HOME_REPORT_LABELS[lang];
+  return action ? lbl.queued(action) : lbl.noDevice;
+}
+
+export function buildHomeControlKeyboard(
+  device: IndoorDeviceDTO | null,
+  lang: Lang,
+): { text: string; callback_data: string }[][] | undefined {
+  if (!device) return undefined;
+  const lbl = HOME_REPORT_LABELS[lang];
+  return [
+    [
+      {
+        text: device.powerOn ? lbl.btnOff : lbl.btnOn,
+        callback_data: device.powerOn ? "hc:pwr:0" : "hc:pwr:1",
+      },
+      { text: lbl.btnAuto, callback_data: "hc:mode:auto" },
+      { text: lbl.btnSleep, callback_data: "hc:mode:sleep" },
+      { text: lbl.btnTurbo, callback_data: "hc:mode:turbo" },
+    ],
+    [
+      { text: lbl.btnFan, callback_data: "hc:fn:fan" },
+      { text: lbl.btnCirc, callback_data: "hc:fn:circulation" },
+      { text: lbl.btnHeat, callback_data: "hc:heat:22" },
+    ],
+  ];
+}
 
 export function formatBotHomeReport(
   device: IndoorDeviceDTO | null,
@@ -262,6 +346,15 @@ export function formatBotHomeReport(
       device.powerOn ? lbl.on : lbl.off
     }${device.stale ? ` · ${lbl.stale}` : ""})`,
   ];
+  const modeParts: string[] = [];
+  if (device.functionMode) modeParts.push(device.functionMode);
+  if (device.fanMode) modeParts.push(device.fanMode);
+  if (device.functionMode === "heating" && device.targetTemp !== null) {
+    modeParts.push(`→ ${device.targetTemp}°C`);
+  }
+  if (modeParts.length > 0) {
+    lines.push(`🎛 ${lbl.mode}: <b>${escapeHtml(modeParts.join(" · "))}</b>`);
+  }
   if (device.temperature !== null) {
     lines.push(`🌡 ${lbl.temp}: <b>${formatTemp(device.temperature, units)}</b>`);
   }

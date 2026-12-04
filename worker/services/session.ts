@@ -63,14 +63,16 @@ export async function setSessionUserId(
   });
 }
 
-export async function getOrCreateSessionUserId(c: Context<{ Bindings: Env }>): Promise<string> {
+export async function getSessionUserId(c: Context<{ Bindings: Env }>): Promise<string | null> {
   const secret = getSecret(c.env);
   const rawCookie = getCookie(c, COOKIE_NAME);
+  if (!rawCookie) return null;
+  return verifySignedValue(rawCookie, secret);
+}
 
-  if (rawCookie) {
-    const verified = await verifySignedValue(rawCookie, secret);
-    if (verified) return verified;
-  }
+export async function getOrCreateSessionUserId(c: Context<{ Bindings: Env }>): Promise<string> {
+  const existing = await getSessionUserId(c);
+  if (existing) return existing;
 
   const userId = crypto.randomUUID();
   await setSessionUserId(c, userId);

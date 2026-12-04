@@ -57,6 +57,7 @@ export function createApp(deps: AppDeps = {}) {
 
     app.use("/locations/*", writeLimiter);
     app.use("/alerts/*", writeLimiter);
+    app.use("/indoor/control", writeLimiter);
     app.use("/telegram/link", writeLimiter);
     app.use("/auth/*", writeLimiter);
   }
@@ -76,8 +77,8 @@ export function createApp(deps: AppDeps = {}) {
   app.route("/", createUserRoutes());
   app.route("/", createTelegramRoutes(deps.telegram));
   app.route("/", createAlertRoutes(deps.telegram));
-  app.route("/", createIndoorRoutes());
-  app.route("/", createTauronRoutes());
+  app.route("/", createIndoorRoutes(deps.telegram));
+  app.route("/", createTauronRoutes(deps.weather));
 
   app.notFound((c) => c.json({ error: "not_found" }, 404));
 

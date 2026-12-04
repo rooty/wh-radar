@@ -1,5 +1,5 @@
 import { useQueryClient } from "@tanstack/react-query";
-import { AlertTriangle, Bell, CloudRain, Loader2, RefreshCw } from "lucide-react";
+import { AlertTriangle, Bell, CloudRain, Home, Loader2, RefreshCw } from "lucide-react";
 import { lazy, Suspense, useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { normalizeLang } from "../shared/i18n";
@@ -8,6 +8,7 @@ import { CurrentWeatherCard } from "./components/CurrentWeatherCard";
 import { DailyForecast } from "./components/DailyForecast";
 import { DailySummaryCard } from "./components/DailySummaryCard";
 import { EnvironmentAndGarden } from "./components/EnvironmentAndGarden";
+import { HomeEnergySummaryStrip } from "./components/HomeEnergySummaryStrip";
 import { HourlyForecast } from "./components/HourlyForecast";
 import { IndoorAirCard } from "./components/IndoorAirCard";
 import { NowcastStrip } from "./components/NowcastStrip";
@@ -34,7 +35,7 @@ declare global {
   }
 }
 
-type ActiveTab = "forecast" | "radar" | "alerts";
+type ActiveTab = "forecast" | "home" | "radar" | "alerts";
 
 export default function App() {
   const { t, i18n } = useTranslation();
@@ -161,6 +162,12 @@ export default function App() {
             label={t("nav.forecast")}
           />
           <TabButton
+            active={tab === "home"}
+            onClick={() => setTab("home")}
+            icon={<Home className="h-4 w-4" aria-hidden="true" />}
+            label={t("nav.home")}
+          />
+          <TabButton
             active={tab === "radar"}
             onClick={() => setTab("radar")}
             icon={<CloudRain className="h-4 w-4" aria-hidden="true" />}
@@ -205,6 +212,13 @@ export default function App() {
                     onToggleSave={() => toggleSavedLocation(activeLocation)}
                     onRefresh={() => void forecastQuery.refetch()}
                   />
+                  <HomeEnergySummaryStrip
+                    units={units}
+                    outdoorPm25={forecastQuery.data.airQuality?.pm25 ?? null}
+                    lat={activeLocation.lat}
+                    lon={activeLocation.lon}
+                    onOpenHome={() => setTab("home")}
+                  />
                   <NowcastStrip
                     minutely15={forecastQuery.data.minutely15}
                     units={units}
@@ -215,13 +229,6 @@ export default function App() {
                     units={units}
                     timeFormat={timeFormat}
                   />
-                  <IndoorAirCard
-                    units={units}
-                    timeFormat={timeFormat}
-                    outdoorTemp={forecastQuery.data.current.temperature}
-                    outdoorPm25={forecastQuery.data.airQuality?.pm25 ?? null}
-                  />
-                  <TauronEnergyCard />
                   <EnvironmentAndGarden
                     airQuality={forecastQuery.data.airQuality}
                     garden={forecastQuery.data.garden}
@@ -239,6 +246,23 @@ export default function App() {
               </div>
             )}
           </>
+        )}
+
+        {tab === "home" && (
+          <div className="flex flex-col gap-6">
+            <IndoorAirCard
+              units={units}
+              timeFormat={timeFormat}
+              outdoorTemp={forecastQuery.data?.current.temperature ?? null}
+              outdoorPm25={forecastQuery.data?.airQuality?.pm25 ?? null}
+              onOpenAlerts={() => setTab("alerts")}
+            />
+            <TauronEnergyCard
+              lat={activeLocation.lat}
+              lon={activeLocation.lon}
+              units={units}
+            />
+          </div>
         )}
 
         {tab === "radar" && (

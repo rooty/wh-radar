@@ -140,17 +140,19 @@ curl -fsS -X POST "https://<your-worker>.workers.dev/api/cron/alerts" \
 
 ## Опционально: Philips Air Performer и Tauron eLicznik
 
-- **Philips Air Performer (`AMF765` / `AMF870`)**: сбор по локальному CoAP (`UDP 5683`) температуры, влажности, PM2.5, индекса аллергенов (IAI), газов/VOC и ресурса фильтров (`24h` график, команды `/home` и `/now`, утренняя сводка и авто-уведомления о PM2.5, сухом воздухе и фильтре):
+- **Philips Air Performer (`AMF765` / `AMF870`)**: сбор по локальному CoAP (`UDP 5683`) температуры, влажности, PM2.5, индекса аллергенов (IAI), газов/VOC и ресурса фильтров, а также удалённое управление (включение, `Auto`/`Sleep`/`Turbo`, циркуляция/обогрев, цель °C) со вкладки `Дом и энергия` и кнопками в `/home`, подсказки проветривания («дом ↔ улица») и алерт при пропадании связи > 35 мин:
 
 ```bash
 uv run --with aioairctrl python3 scripts/philips-collector.py \
   --host 192.168.0.101 \
   --url https://<your-worker>.workers.dev/api/indoor \
   --secret "<CRON_SECRET>" \
+  --poll-commands \
+  --command-interval 15 \
   --interval 300
 ```
 
-- **Tauron eLicznik (`elicznik`)**: синхронизация почасового расхода электроэнергии в локальную SQLite и Cloudflare D1 (графики `14 дней` / `12 месяцев` / `24 часа` с осями координат, оценка стоимости в PLN по тарифу G11, команда `/energy`, утренний отчёт и алерт при остановке синхронизации):
+- **Tauron eLicznik (`elicznik`)**: синхронизация почасового расхода электроэнергии в локальную SQLite и Cloudflare D1 (графики `14 дней` с уличной `°C` / `12 месяцев` / `24 часа`, прогноз до конца месяца, сравнение год-к-году YoY, прогресс 2-месячного цикла расчётов по тарифу G11, команда `/energy`, утренний отчёт и алерт при остановке синхронизации):
 
 ```bash
 python3 scripts/tauron-collector.py \
@@ -165,14 +167,14 @@ python3 scripts/tauron-collector.py \
 
 ```text
 src/
-  components/    React-компоненты (прогноз, AI-сводка, IndoorAirCard, TauronEnergyCard, радар, панель алертов, ...)
+  components/    React-компоненты (прогноз, AI-сводка, HomeEnergySummaryStrip, IndoorAirCard, TauronEnergyCard, радар, панель алертов, ...)
   hooks/         Хуки настроек (localStorage + D1) и запросов TanStack Query
   i18n/          Локализация интерфейса (ru, en, uk, pl)
 worker/
-  routes/        Hono API (/api/forecast, /api/alerts, /api/indoor, /api/energy, /api/telegram, /api/me, ...)
+  routes/        Hono API (/api/forecast, /api/alerts, /api/indoor, /api/indoor/control, /api/energy, /api/telegram, /api/me, ...)
   services/      Погода, геокодер, радар, AI-сводка, домашние датчики, Tauron, оповещения, бот, сессии, D1
 shared/          Общие типы, коды WMO, единицы измерения, команды и переводы бота
-migrations/      SQL-миграции Cloudflare D1 (0001..0006)
+migrations/      SQL-миграции Cloudflare D1 (0001..0007)
 scripts/         Опциональные локальные коллекторы (philips-collector.py, tauron-collector.py)
 docs/            Скриншоты и материалы для документации
 ```

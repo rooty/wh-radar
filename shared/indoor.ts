@@ -1,3 +1,6 @@
+export type IndoorFanMode = "auto" | "sleep" | "turbo" | "speed";
+export type IndoorFunctionMode = "fan" | "circulation" | "heating";
+
 export interface IndoorSensorReading {
   deviceId: string;
   roomName: string;
@@ -9,6 +12,8 @@ export interface IndoorSensorReading {
   allergenIndex: number | null; // IAI
   gasLevel: number | null; // VOC / gas level
   powerOn: boolean;
+  fanMode: IndoorFanMode | null;
+  functionMode: IndoorFunctionMode | null;
   targetTemp: number | null; // °C
   preFilterPct: number | null; // 0..100
   hepaFilterPct: number | null; // 0..100
@@ -16,6 +21,73 @@ export interface IndoorSensorReading {
   hepaFilterHours: number | null;
   rssi: number | null;
   recordedAt: number; // unix epoch seconds
+}
+
+export interface DeviceCommandDTO {
+  id: number;
+  deviceId: string;
+  action: string;
+  payload: Record<string, unknown>;
+  status: "pending" | "done" | "failed";
+  error: string | null;
+  createdAt: number;
+  executedAt: number | null;
+}
+
+export type IndoorControlInput =
+  | { kind: "power"; power: boolean }
+  | { kind: "mode"; mode: "auto" | "sleep" | "turbo" }
+  | { kind: "function"; fn: IndoorFunctionMode }
+  | { kind: "targetTemp"; temp: number };
+
+export function buildPhilipsCommandPayload(
+  input: IndoorControlInput,
+): { action: string; coap: Record<string, number> } | null {
+  if (input.kind === "power") {
+    return {
+      action: input.power ? "power:on" : "power:off",
+      coap: { D03102: input.power ? 1 : 0 },
+    };
+  }
+  if (input.kind === "mode") {
+    const code = input.mode === "auto" ? 0 : input.mode === "sleep" ? 17 : 18;
+    return {
+      action: `mode:${input.mode}`,
+      coap: { D03102: 1, D0310C: code },
+    };
+  }
+  if (input.kind === "function") {
+    const code = input.fn === "fan" ? 1 : input.fn === "circulation" ? 2 : 3;
+    return {
+      action: `function:${input.fn}`,
+      coap: { D03102: 1, D0310A: code },
+    };
+  }
+  if (input.kind === "targetTemp") {
+    const rounded = Math.round(input.temp);
+    if (!Number.isFinite(rounded) || rounded < 15 || rounded > 30) return null;
+    return {
+      action: `temp:${rounded}`,
+      coap: { D03102: 1, D0310A: 3, D0310E: rounded },
+    };
+  }
+  return null;
+}
+
+export type VentilationAdviceKind = "keep_closed" | "ventilate" | "humidify" | "good";
+
+export function computeVentilationAdvice(
+  device: Pick<IndoorSensorReading, "pm25" | "humidity" | "gasLevel">,
+  outdoorPm25: number | null,
+): VentilationAdviceKind {
+  if (outdoorPm25 !== null && outdoorPm25 >= 35) return "keep_closed";
+  const needsFresh =
+    (device.pm25 !== null && device.pm25 >= 15) ||
+    (device.gasLevel !== null && device.gasLevel >= 4) ||
+    (device.humidity !== null && device.humidity > 65);
+  if (needsFresh && (outdoorPm25 === null || outdoorPm25 <= 20)) return "ventilate";
+  if (device.humidity !== null && device.humidity < 35) return "humidify";
+  return "good";
 }
 
 export interface IndoorHistoryStats {
@@ -43,6 +115,7 @@ export interface IndoorDeviceDTO extends IndoorSensorReading {
 export interface IndoorApiResponse {
   devices: IndoorDeviceDTO[];
   latest: IndoorDeviceDTO | null;
+  pendingCount?: number;
 }
 
 export const INDOOR_STALE_SECONDS = 30 * 60;
@@ -141,6 +214,32 @@ export function normalizeIndoorPayload(
         ? asFiniteNumber(rawPower) === 1
         : true;
 
+  const rawModeB = asIntInRange(obj.D0310C, -128, 255);
+  const fanMode: IndoorFanMode | null =
+    obj.fanMode === "auto" || obj.fanMode === "sleep" || obj.fanMode === "turbo" || obj.fanMode === "speed"
+      ? obj.fanMode
+      : rawModeB === 0
+        ? "auto"
+        : rawModeB === 17
+          ? "sleep"
+          : rawModeB === 18
+            ? "turbo"
+            : rawModeB !== null && rawModeB >= 1 && rawModeB <= 10
+              ? "speed"
+              : null;
+
+  const rawFunc = asIntInRange(obj.D0310A, 0, 10);
+  const functionMode: IndoorFunctionMode | null =
+    obj.functionMode === "fan" || obj.functionMode === "circulation" || obj.functionMode === "heating"
+      ? obj.functionMode
+      : rawFunc === 1
+        ? "fan"
+        : rawFunc === 2
+          ? "circulation"
+          : rawFunc === 3
+            ? "heating"
+            : null;
+
   const targetTemp = asNumInRange(obj.targetTemp ?? obj.D0310E, 1, 45, 1);
 
   const preFilterHours = asIntInRange(obj.preFilterHours ?? obj.D0520D, 0, 100000);
@@ -177,6 +276,8 @@ export function normalizeIndoorPayload(
     allergenIndex,
     gasLevel,
     powerOn,
+    fanMode,
+    functionMode,
     targetTemp,
     preFilterPct,
     hepaFilterPct,

@@ -728,4 +728,43 @@ describe("alert evaluation and cron", () => {
     expect(second.sent).toBe(0);
     expect(sentPayloads).toHaveLength(1);
   });
+
+  it("alerts once when home sensor is offline > 35 minutes", async () => {
+    const db = createTestD1();
+    const nowMs = Date.UTC(2026, 11, 4, 15, 0, 0);
+    const nowSec = Math.floor(nowMs / 1000);
+
+    await db.prepare("INSERT INTO users (id, lang, units) VALUES ('u1', 'ru', 'metric')").run();
+    await db
+      .prepare("INSERT INTO telegram_links (user_id, chat_id, username) VALUES ('u1', 9002, 'bob')")
+      .run();
+    await db
+      .prepare(
+        `INSERT INTO indoor_latest (device_id, room_name, model, temperature, recorded_at)
+         VALUES ('d1', 'Спальня', 'AMF870/15', 22.0, ?)`,
+      )
+      .bind(nowSec - 45 * 60)
+      .run();
+
+    const sentPayloads: Array<{ chat_id: number; text: string }> = [];
+    const fetchMock: typeof fetch = async (_input, init) => {
+      if (init?.body) {
+        sentPayloads.push(JSON.parse(String(init.body)) as { chat_id: number; text: string });
+      }
+      return new Response(JSON.stringify({ ok: true }), { status: 200 });
+    };
+
+    const env = {
+      DB: db,
+      TELEGRAM_BOT_TOKEN: "test-token",
+      TELEGRAM_BOT_USERNAME: "wh_radar_bot",
+    } as Env;
+
+    const first = await runScheduledAlerts(env, nowMs, { fetchImpl: fetchMock });
+    expect(first.sent).toBe(1);
+    expect(sentPayloads[0]?.text).toContain("офлайн");
+
+    const second = await runScheduledAlerts(env, nowMs + 30 * 60 * 1000, { fetchImpl: fetchMock });
+    expect(second.sent).toBe(0);
+  });
 });

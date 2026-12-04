@@ -1,4 +1,4 @@
-import { Calendar, Zap } from "lucide-react";
+import { Calendar, TrendingDown, TrendingUp, Zap } from "lucide-react";
 import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import {
@@ -7,8 +7,16 @@ import {
   TAURON_G11_FIXED_MONTHLY_PLN,
   TAURON_G11_VAR_PLN,
 } from "../../shared/tauron";
+import { convertTemp } from "../../shared/units";
+import type { Units } from "../../shared/weather";
 import { useEnergyQuery } from "../hooks/useWeatherQueries";
 import { BarChartWithAxes, type BarDatum } from "./BarChartWithAxes";
+
+interface TauronEnergyCardProps {
+  lat?: number;
+  lon?: number;
+  units?: Units;
+}
 
 const VAR_RATE_STORAGE_KEY = "wh_radar_g11_var_pln_v1";
 const FIXED_RATE_STORAGE_KEY = "wh_radar_g11_fixed_pln_v1";
@@ -39,9 +47,9 @@ function parsePositiveNum(raw: string, max: number): number | null {
 
 type EnergyChartMode = "daily" | "monthly";
 
-export function TauronEnergyCard() {
+export function TauronEnergyCard({ lat, lon, units = "metric" }: TauronEnergyCardProps) {
   const { t } = useTranslation();
-  const energyQuery = useEnergyQuery();
+  const energyQuery = useEnergyQuery(lat, lon);
   const [chartMode, setChartMode] = useState<EnergyChartMode>("daily");
   const [varInput, setVarInput] = useState<string>(() =>
     loadStoredNum(VAR_RATE_STORAGE_KEY, TAURON_G11_VAR_PLN.toFixed(4)),
@@ -97,6 +105,22 @@ export function TauronEnergyCard() {
       ? estimateTauronCostPln(data.prevMonthConsumed, 1, 1, varRate, fixedMonthly)
       : null;
 
+  const forecastCost =
+    canPrice && data.monthForecastKwh > 0
+      ? estimateTauronCostPln(data.monthForecastKwh, 1, 1, varRate, fixedMonthly)
+      : data.monthForecastPln;
+
+  const cycleCost =
+    canPrice && data.billingCycle
+      ? estimateTauronCostPln(
+          data.billingCycle.consumed,
+          data.billingCycle.daysElapsed,
+          data.billingCycle.daysTotal,
+          varRate,
+          fixedMonthly * 2,
+        )
+      : data.billingCycle?.estimatedPln ?? 0;
+
   const avg7 =
     data.dailySeries.length > 0
       ? Math.round((data.last7DaysConsumed / Math.min(7, data.dailySeries.length)) * 10) / 10
@@ -104,12 +128,17 @@ export function TauronEnergyCard() {
   const hasProduction =
     data.latestDayProduced > 0 || data.last7DaysProduced > 0 || data.currentMonthProduced > 0;
   const unit = t("energy.kwh");
+  const tempUnit = units === "imperial" ? "°F" : "°C";
 
   const dailyBars: BarDatum[] = data.dailySeries.map((day, idx) => {
     const shortDate = formatShortDate(day.date);
     const est = canPrice
       ? estimateTauronCostPln(day.consumed, 1, daysInYearMonth(day.date.slice(0, 7)), varRate, fixedMonthly)
       : null;
+    const tempVal =
+      day.avgTempC !== null && day.avgTempC !== undefined
+        ? Math.round(convertTemp(day.avgTempC, units) * 10) / 10
+        : null;
     return {
       key: day.date,
       xLabel: shortDate.slice(0, 2),
@@ -118,7 +147,7 @@ export function TauronEnergyCard() {
       barValueLabel: String(Math.round(day.consumed)),
       detailText: `${shortDate}: ${day.consumed.toFixed(2)} ${unit}${
         est !== null ? ` (~${est.toFixed(1)} zł)` : ""
-      }`,
+      }${tempVal !== null ? ` · 🌡 ${tempVal}${tempUnit}` : ""}`,
     };
   });
 
@@ -193,7 +222,7 @@ export function TauronEnergyCard() {
         </div>
       </div>
 
-      <dl className="mt-4 grid grid-cols-1 gap-2.5 sm:grid-cols-3">
+      <dl className="mt-4 grid grid-cols-1 gap-2.5 sm:grid-cols-2 lg:grid-cols-4">
         <div className="rounded-2xl bg-[var(--surface-muted)] px-3 py-2.5">
           <dt className="text-xs text-[var(--ink-muted)]">
             {t("energy.lastDay", { date: formatShortDate(data.latestDate) })}
@@ -224,8 +253,24 @@ export function TauronEnergyCard() {
         </div>
 
         <div className="rounded-2xl bg-[var(--surface-muted)] px-3 py-2.5">
-          <dt className="text-xs text-[var(--ink-muted)]">
-            {t("energy.month", { month: formatMonthLabel(data.latestDate) })}
+          <dt className="flex items-center justify-between gap-1 text-xs text-[var(--ink-muted)]">
+            <span>{t("energy.month", { month: formatMonthLabel(data.latestDate) })}</span>
+            {data.yoy && data.yoy.diffPct !== null && (
+              <span
+                className={`inline-flex items-center gap-0.5 text-[11px] font-medium ${
+                  data.yoy.diffPct > 0
+                    ? "text-amber-600 dark:text-amber-400"
+                    : "text-emerald-600 dark:text-emerald-400"
+                }`}
+              >
+                {data.yoy.diffPct > 0 ? (
+                  <TrendingUp className="h-3 w-3" aria-hidden="true" />
+                ) : (
+                  <TrendingDown className="h-3 w-3" aria-hidden="true" />
+                )}
+                {data.yoy.diffPct > 0 ? `+${data.yoy.diffPct}%` : `${data.yoy.diffPct}%`}
+              </span>
+            )}
           </dt>
           <dd className="mt-0.5 text-sm font-semibold tabular-nums">
             {data.currentMonthConsumed.toFixed(1)} {unit}
@@ -243,7 +288,51 @@ export function TauronEnergyCard() {
               </span>
             )}
           </dd>
+          {data.monthForecastKwh > 0 && (
+            <p className="mt-1 text-[11px] text-[var(--ink-muted)] tabular-nums">
+              {t("energy.forecastMonth", {
+                kwh: `${Math.round(data.monthForecastKwh)} ${unit}`,
+                pln: Math.round(forecastCost),
+              })}
+            </p>
+          )}
         </div>
+
+        {data.billingCycle && (
+          <div className="rounded-2xl bg-[var(--surface-muted)] px-3 py-2.5">
+            <dt className="flex items-center justify-between gap-1 text-xs text-[var(--ink-muted)]">
+              <span>
+                {t("energy.cycleTitle", {
+                  from: formatShortDate(data.billingCycle.from),
+                  to: formatShortDate(data.billingCycle.to),
+                })}
+              </span>
+              <span className="tabular-nums">
+                {t("energy.cycleProgress", {
+                  elapsed: data.billingCycle.daysElapsed,
+                  total: data.billingCycle.daysTotal,
+                })}
+              </span>
+            </dt>
+            <dd className="mt-0.5 text-sm font-semibold tabular-nums">
+              {data.billingCycle.consumed.toFixed(1)} {unit}
+              <span className="ml-1.5 text-xs font-normal text-[var(--ink-muted)]">
+                · ~{Math.round(cycleCost)} zł
+              </span>
+            </dd>
+            <div className="mt-1.5 h-1.5 w-full overflow-hidden rounded-full bg-[var(--border)]">
+              <div
+                className="h-full rounded-full bg-[var(--accent)] transition-all"
+                style={{
+                  width: `${Math.min(
+                    100,
+                    Math.max(4, Math.round((data.billingCycle.daysElapsed / data.billingCycle.daysTotal) * 100)),
+                  )}%`,
+                }}
+              />
+            </div>
+          </div>
+        )}
       </dl>
 
       {(dailyBars.length > 1 || monthlyBars.length > 1) && (
@@ -276,13 +365,18 @@ export function TauronEnergyCard() {
           )}
 
           {chartMode === "daily" && dailyBars.length > 1 ? (
-            <BarChartWithAxes
-              title={t("energy.dailyChart")}
-              unit={unit}
-              bars={dailyBars}
-              heightClass="h-40"
-              barColorClass="bg-[var(--accent)]/85 group-hover:bg-[var(--accent)]"
-            />
+            <>
+              <BarChartWithAxes
+                title={t("energy.dailyChart")}
+                unit={unit}
+                bars={dailyBars}
+                heightClass="h-40"
+                barColorClass="bg-[var(--accent)]/85 group-hover:bg-[var(--accent)]"
+              />
+              {data.dailySeries.some((d) => d.avgTempC !== null && d.avgTempC !== undefined) && (
+                <p className="mt-1 text-[11px] text-[var(--ink-muted)]">{t("energy.tempHint")}</p>
+              )}
+            </>
           ) : (
             monthlyBars.length > 1 && (
               <BarChartWithAxes

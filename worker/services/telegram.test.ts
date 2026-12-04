@@ -465,4 +465,78 @@ describe("user & telegram integration", () => {
     expect(alertsB.rules[0]?.locationName).toBe("Rudniki");
     expect(alertsB.rules[0]?.sendAt).toBe("06:00");
   });
+
+  it("renders inline controls on /home and enqueues command on hc: callback", async () => {
+    const db = createTestD1();
+    const env = createTestEnv(db);
+    await db
+      .prepare(
+        `INSERT INTO indoor_latest (device_id, room_name, model, temperature, humidity, pm25, power_on, recorded_at)
+         VALUES ('amf870-1', 'Спальня', 'AMF870/15', 22.5, 50, 3, 1, unixepoch())`,
+      )
+      .run();
+
+    const apiCalls: Array<{ method: string; body: Record<string, unknown> }> = [];
+    const mockFetch: typeof fetch = async (input, init) => {
+      const url = typeof input === "string" ? input : input instanceof URL ? input.toString() : input.url;
+      const method = url.split("/").pop() ?? "";
+      apiCalls.push({ method, body: JSON.parse(String(init?.body ?? "{}")) as Record<string, unknown> });
+      return new Response(JSON.stringify({ ok: true }), { status: 200 });
+    };
+    const app = createApp({ telegram: { fetchImpl: mockFetch }, rateLimit: { disabled: true } });
+
+    const homeRes = await app.request(
+      "/api/telegram/webhook",
+      {
+        method: "POST",
+        headers: { "Content-Type": "application/json", "X-Telegram-Bot-Api-Secret-Token": "secret-123" },
+        body: JSON.stringify({
+          update_id: 201,
+          message: {
+            message_id: 1,
+            chat: { id: 9911, type: "private" },
+            from: { id: 9911, username: "ctrl_user", language_code: "ru" },
+            text: "/home",
+          },
+        }),
+      },
+      env,
+    );
+    expect(homeRes.status).toBe(200);
+    const sendCall = apiCalls.find((c) => c.method === "sendMessage");
+    expect(sendCall).toBeDefined();
+    expect(String(sendCall?.body.text)).toContain("Спальня");
+    expect(JSON.stringify(sendCall?.body.reply_markup)).toContain("hc:mode:turbo");
+
+    const cbRes = await app.request(
+      "/api/telegram/webhook",
+      {
+        method: "POST",
+        headers: { "Content-Type": "application/json", "X-Telegram-Bot-Api-Secret-Token": "secret-123" },
+        body: JSON.stringify({
+          update_id: 202,
+          callback_query: {
+            id: "cq-99",
+            from: { id: 9911, username: "ctrl_user", language_code: "ru" },
+            message: { message_id: 10, chat: { id: 9911 } },
+            data: "hc:mode:turbo",
+          },
+        }),
+      },
+      env,
+    );
+    expect(cbRes.status).toBe(200);
+    const answerCall = apiCalls.find((c) => c.method === "answerCallbackQuery");
+    expect(String(answerCall?.body.text)).toContain("mode:turbo");
+
+    const row = await db
+      .prepare("SELECT device_id, action, payload, status FROM device_commands ORDER BY id DESC LIMIT 1")
+      .first<{ device_id: string; action: string; payload: string; status: string }>();
+    expect(row).toEqual({
+      device_id: "amf870-1",
+      action: "mode:turbo",
+      payload: JSON.stringify({ D03102: 1, D0310C: 18 }),
+      status: "pending",
+    });
+  });
 });

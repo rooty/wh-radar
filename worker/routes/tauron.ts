@@ -2,14 +2,20 @@ import { Hono } from "hono";
 import { normalizeTauronIngest } from "../../shared/tauron";
 import type { Env } from "../env";
 import { verifyWebhookSecret } from "../services/session";
-import { getTauronSummary, upsertTauronReadings } from "../services/tauron";
+import { fetchDailyMeanTemps, getTauronSummary, upsertTauronReadings } from "../services/tauron";
+import { parseCoordinates } from "../services/weather";
 
-export function createTauronRoutes() {
+export function createTauronRoutes(deps: { fetchImpl?: typeof fetch } = {}) {
   const router = new Hono<{ Bindings: Env }>();
 
   router.get("/energy", async (c) => {
     const site = (c.req.query("site") ?? "default").trim() || "default";
-    const summary = await getTauronSummary(c.env.DB, site);
+    const coords = parseCoordinates(c.req.query("lat"), c.req.query("lon")) ?? {
+      lat: 50.87851,
+      lon: 19.24616,
+    };
+    const temps = await fetchDailyMeanTemps(coords.lat, coords.lon, deps.fetchImpl);
+    const summary = await getTauronSummary(c.env.DB, site, temps);
     c.header("Cache-Control", "no-store");
     return c.json(summary);
   });

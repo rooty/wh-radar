@@ -1,13 +1,16 @@
 import { BOT_COMMANDS } from "../../shared/botCommands";
 import {
   BOT_COPY,
+  buildHomeControlKeyboard,
   formatBotEnergyReport,
   formatBotHomeReport,
   formatBotNow,
   formatBotToday,
   formatBotWeek,
+  getHomeControlToast,
 } from "../../shared/botI18n";
 import { SUPPORTED_LANGS, normalizeLang, type Lang } from "../../shared/i18n";
+import { buildPhilipsCommandPayload, type IndoorControlInput } from "../../shared/indoor";
 import { formatTemp, formatWind } from "../../shared/units";
 import type { Units } from "../../shared/weather";
 import { describeWmoCode } from "../../shared/wmo";
@@ -23,7 +26,7 @@ import {
   type UserRow,
 } from "./db";
 import { reverseGeocode, searchCities } from "./geocode";
-import { getFreshIndoorForBot, getLatestIndoorAnyAge } from "./indoor";
+import { enqueueDeviceCommand, getFreshIndoorForBot, getLatestIndoorAnyAge } from "./indoor";
 import { getTauronSummary } from "./tauron";
 import { fetchForecast } from "./weather";
 
@@ -373,6 +376,48 @@ export async function handleTelegramUpdate(
       }
     }
 
+    if (data.startsWith("hc:")) {
+      const [, kind, val] = data.split(":");
+      let input: IndoorControlInput | null = null;
+      if (kind === "pwr") {
+        input = { kind: "power", power: val === "1" };
+      } else if (kind === "mode" && (val === "auto" || val === "sleep" || val === "turbo")) {
+        input = { kind: "mode", mode: val };
+      } else if (kind === "fn" && (val === "fan" || val === "circulation" || val === "heating")) {
+        input = { kind: "function", fn: val };
+      } else if (kind === "heat") {
+        const temp = Number(val);
+        if (Number.isFinite(temp)) {
+          input = { kind: "targetTemp", temp };
+        }
+      }
+      const payload = input ? buildPhilipsCommandPayload(input) : null;
+      const device = payload ? await getLatestIndoorAnyAge(env.DB) : null;
+      if (payload && device) {
+        await enqueueDeviceCommand(env.DB, device.deviceId, payload.action, payload.coap);
+        await callTelegramApi(
+          token,
+          "answerCallbackQuery",
+          {
+            callback_query_id: cq.id,
+            text: getHomeControlToast(user.lang, payload.action),
+          },
+          fetchImpl,
+        );
+      } else {
+        await callTelegramApi(
+          token,
+          "answerCallbackQuery",
+          {
+            callback_query_id: cq.id,
+            text: getHomeControlToast(user.lang, null),
+          },
+          fetchImpl,
+        );
+      }
+      return;
+    }
+
     if (data.startsWith("toggle_alert:")) {
       const ruleId = Number(data.split(":")[1]);
       if (Number.isInteger(ruleId)) {
@@ -509,7 +554,10 @@ export async function handleTelegramUpdate(
 
   if (cmd === "/home") {
     const device = await getLatestIndoorAnyAge(env.DB);
-    await sendReply(formatBotHomeReport(device, user.lang, user.units));
+    await sendReply(
+      formatBotHomeReport(device, user.lang, user.units),
+      buildHomeControlKeyboard(device, user.lang),
+    );
     return;
   }
 

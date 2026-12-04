@@ -1,4 +1,12 @@
-import type { TauronIngestPayload, TauronMorningReport, TauronSummaryDTO } from "../../shared/tauron";
+import {
+  computeBillingCycleDates,
+  estimateTauronCostPln,
+  TAURON_G11_FIXED_MONTHLY_PLN,
+  TAURON_G11_VAR_PLN,
+  type TauronIngestPayload,
+  type TauronMorningReport,
+  type TauronSummaryDTO,
+} from "../../shared/tauron";
 
 interface TotalRow {
   total_rows: number;
@@ -74,9 +82,68 @@ export async function upsertTauronReadings(
   return payload.rows.length;
 }
 
+export async function fetchDailyMeanTemps(
+  lat: number,
+  lon: number,
+  fetchImpl: typeof fetch = fetch,
+): Promise<Map<string, number>> {
+  const out = new Map<string, number>();
+  const rLat = Math.round(lat * 10) / 10;
+  const rLon = Math.round(lon * 10) / 10;
+  const cacheUrl = `https://cache.wh-radar.internal/tauron-temps?lat=${rLat}&lon=${rLon}`;
+
+  try {
+    const cache = typeof caches !== "undefined" ? caches.default : null;
+    if (cache) {
+      const hit = await cache.match(cacheUrl);
+      if (hit) {
+        const cachedObj = (await hit.json()) as Record<string, number>;
+        for (const [k, v] of Object.entries(cachedObj)) out.set(k, v);
+        return out;
+      }
+    }
+
+    const url =
+      `https://api.open-meteo.com/v1/forecast?latitude=${lat}&longitude=${lon}` +
+      `&daily=temperature_2m_mean&past_days=14&forecast_days=1&timezone=auto`;
+    const res = await fetchImpl(url);
+    if (!res.ok) return out;
+    const json = (await res.json()) as {
+      daily?: { time?: string[]; temperature_2m_mean?: Array<number | null> };
+    };
+    const times = json.daily?.time ?? [];
+    const temps = json.daily?.temperature_2m_mean ?? [];
+    const record: Record<string, number> = {};
+    for (let i = 0; i < times.length; i++) {
+      const d = times[i];
+      const t = temps[i];
+      if (d && typeof t === "number" && Number.isFinite(t)) {
+        const rounded = Math.round(t * 10) / 10;
+        out.set(d, rounded);
+        record[d] = rounded;
+      }
+    }
+    if (cache && Object.keys(record).length > 0) {
+      await cache.put(
+        cacheUrl,
+        new Response(JSON.stringify(record), {
+          headers: {
+            "Content-Type": "application/json",
+            "Cache-Control": "public, max-age=3600",
+          },
+        }),
+      );
+    }
+  } catch {
+    // Open-Meteo недоступен — возвращаем без температур
+  }
+  return out;
+}
+
 export async function getTauronSummary(
   db: D1Database,
   site = "default",
+  dailyTemps?: Map<string, number>,
 ): Promise<TauronSummaryDTO> {
   const [totals, dailyRes] = await Promise.all([
     db
@@ -115,6 +182,11 @@ export async function getTauronSummary(
       latestDayHours: [],
       last7DaysConsumed: 0,
       last7DaysProduced: 0,
+      recentAvgDailyKwh: 0,
+      monthForecastKwh: 0,
+      monthForecastPln: 0,
+      yoy: null,
+      billingCycle: null,
       dailySeries: [],
       monthlySeries: [],
       currentMonthConsumed: 0,
@@ -129,8 +201,12 @@ export async function getTauronSummary(
 
   const currentYm = latestDate.slice(0, 7);
   const prevYm = prevYearMonth(currentYm);
+  const prevYearYm = `${Number(currentYm.slice(0, 4)) - 1}-${currentYm.slice(5, 7)}`;
+  const prevYearFrom = `${prevYearYm}-01`;
+  const prevYearTo = `${prevYearYm}-${latestDate.slice(8, 10)}`;
+  const cycle = computeBillingCycleDates(latestDate);
 
-  const [hoursRes, monthsRes] = await Promise.all([
+  const [hoursRes, monthsRes, yoyRow, cycleRow] = await Promise.all([
     db
       .prepare(
         `SELECT substr(ts, 12, 5) as hh,
@@ -155,17 +231,76 @@ export async function getTauronSummary(
       )
       .bind(site)
       .all<MonthRow>(),
+    db
+      .prepare(
+        `SELECT SUM(COALESCE(consumed, 0)) as consumed, COUNT(*) as cnt
+         FROM tauron_readings
+         WHERE site = ? AND substr(ts, 1, 10) BETWEEN ? AND ?`,
+      )
+      .bind(site, prevYearFrom, prevYearTo)
+      .first<{ consumed: number | null; cnt: number }>(),
+    db
+      .prepare(
+        `SELECT SUM(COALESCE(consumed, 0)) as consumed
+         FROM tauron_readings
+         WHERE site = ? AND substr(ts, 1, 10) BETWEEN ? AND ?`,
+      )
+      .bind(site, cycle.from, cycle.to)
+      .first<{ consumed: number | null }>(),
   ]);
 
   const last7 = dailyDesc.slice(0, 7);
   const last7DaysConsumed = roundKwh(last7.reduce((acc, d) => acc + (d.consumed ?? 0), 0));
   const last7DaysProduced = roundKwh(last7.reduce((acc, d) => acc + (d.produced ?? 0), 0));
+  const recentAvgDailyKwh =
+    last7.length > 0 ? Math.round((last7DaysConsumed / last7.length) * 100) / 100 : 0;
 
   const monthsDesc = monthsRes.results ?? [];
   const monthMap = new Map<string, MonthRow>();
   for (const m of monthsDesc) {
     monthMap.set(m.ym, m);
   }
+
+  const currentMonthConsumed = roundKwh(monthMap.get(currentYm)?.consumed);
+  const daysElapsedInMonth = Math.max(1, Number(latestDate.slice(8, 10)) || 1);
+  const [yNum, mNum] = currentYm.split("-").map(Number);
+  const daysTotalInMonth =
+    Number.isFinite(yNum) && Number.isFinite(mNum)
+      ? new Date(Date.UTC(yNum!, mNum!, 0)).getUTCDate()
+      : 30;
+  const remainingDays = Math.max(0, daysTotalInMonth - daysElapsedInMonth);
+  const monthForecastKwh = roundKwh(currentMonthConsumed + recentAvgDailyKwh * remainingDays);
+  const monthForecastPln = estimateTauronCostPln(monthForecastKwh, 1, 1);
+
+  const prevYearSameDays = yoyRow && yoyRow.cnt > 0 ? roundKwh(yoyRow.consumed) : null;
+  const yoy =
+    prevYearSameDays !== null
+      ? {
+          prevYm: prevYearYm,
+          prevConsumed: prevYearSameDays,
+          currentConsumed: currentMonthConsumed,
+          diffPct:
+            prevYearSameDays > 0
+              ? Math.round(((currentMonthConsumed - prevYearSameDays) / prevYearSameDays) * 100)
+              : null,
+        }
+      : null;
+
+  const cycleConsumed = roundKwh(cycleRow?.consumed);
+  const billingCycle = {
+    from: cycle.from,
+    to: cycle.to,
+    consumed: cycleConsumed,
+    estimatedPln: estimateTauronCostPln(
+      cycleConsumed,
+      cycle.daysElapsed,
+      cycle.daysTotal,
+      TAURON_G11_VAR_PLN,
+      TAURON_G11_FIXED_MONTHLY_PLN * 2,
+    ),
+    daysElapsed: cycle.daysElapsed,
+    daysTotal: cycle.daysTotal,
+  };
 
   return {
     site,
@@ -179,6 +314,11 @@ export async function getTauronSummary(
     })),
     last7DaysConsumed,
     last7DaysProduced,
+    recentAvgDailyKwh,
+    monthForecastKwh,
+    monthForecastPln,
+    yoy,
+    billingCycle,
     dailySeries: dailyDesc
       .slice()
       .reverse()
@@ -186,6 +326,7 @@ export async function getTauronSummary(
         date: d.day,
         consumed: roundKwh(d.consumed),
         produced: roundKwh(d.produced),
+        ...(dailyTemps?.has(d.day) ? { avgTempC: dailyTemps.get(d.day) ?? null } : {}),
       })),
     monthlySeries: monthsDesc
       .slice()
@@ -195,7 +336,7 @@ export async function getTauronSummary(
         consumed: roundKwh(m.consumed),
         produced: roundKwh(m.produced),
       })),
-    currentMonthConsumed: roundKwh(monthMap.get(currentYm)?.consumed),
+    currentMonthConsumed,
     currentMonthProduced: roundKwh(monthMap.get(currentYm)?.produced),
     prevMonthConsumed: roundKwh(monthMap.get(prevYm)?.consumed),
     prevMonthProduced: roundKwh(monthMap.get(prevYm)?.produced),

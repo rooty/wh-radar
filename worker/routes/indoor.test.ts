@@ -101,4 +101,94 @@ describe("indoor routes", () => {
     );
     expect(bad.status).toBe(400);
   });
+
+  it("enqueues, lists, and acks remote Philips commands and sends recovery notice", async () => {
+    const db = createTestD1();
+    const sentMessages: Array<{ chat_id: number; text: string }> = [];
+    const mockFetch: typeof fetch = async (_input, init) => {
+      if (init?.body) {
+        sentMessages.push(JSON.parse(String(init.body)) as { chat_id: number; text: string });
+      }
+      return new Response(JSON.stringify({ ok: true }), { status: 200 });
+    };
+    const app = createApp({ rateLimit: { disabled: true }, telegram: { fetchImpl: mockFetch } });
+    const env = makeEnv(db, { TELEGRAM_BOT_TOKEN: "test-bot-token" });
+
+    // Анонимное управление запрещено
+    const anon = await app.request(
+      "/api/indoor/control",
+      {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ kind: "mode", mode: "sleep" }),
+      },
+      env,
+    );
+    expect(anon.status).toBe(401);
+
+    // С X-Cron-Secret постановка команды работает
+    const queued = await app.request(
+      "/api/indoor/control",
+      {
+        method: "POST",
+        headers: { "Content-Type": "application/json", "X-Cron-Secret": "test-cron-secret" },
+        body: JSON.stringify({ deviceId: "amf870-bedroom", kind: "mode", mode: "sleep" }),
+      },
+      env,
+    );
+    expect(queued.status).toBe(200);
+    const queuedJson = (await queued.json()) as { command: { id: number; action: string } };
+    expect(queuedJson.command.action).toBe("mode:sleep");
+
+    const pendingRes = await app.request(
+      "/api/indoor/commands",
+      { headers: { "X-Cron-Secret": "test-cron-secret" } },
+      env,
+    );
+    expect(pendingRes.status).toBe(200);
+    const pendingJson = (await pendingRes.json()) as { commands: Array<{ id: number; payload: Record<string, number> }> };
+    expect(pendingJson.commands).toHaveLength(1);
+    expect(pendingJson.commands[0]?.payload).toEqual({ D03102: 1, D0310C: 17 });
+
+    const ackRes = await app.request(
+      `/api/indoor/commands/${queuedJson.command.id}/ack`,
+      {
+        method: "POST",
+        headers: { "Content-Type": "application/json", "X-Cron-Secret": "test-cron-secret" },
+        body: JSON.stringify({ status: "done" }),
+      },
+      env,
+    );
+    expect(ackRes.status).toBe(200);
+
+    // Проверяем уведомление о восстановлении связи после offline alert
+    await db.prepare("INSERT INTO users (id, lang, units) VALUES ('u1', 'ru', 'metric')").run();
+    await db
+      .prepare("INSERT INTO telegram_links (user_id, chat_id, username) VALUES ('u1', 555, 'bob')")
+      .run();
+    await db
+      .prepare("INSERT INTO system_alert_log (alert_key, sent_at) VALUES ('home:offline:amf870-bedroom', unixepoch() - 3600)")
+      .run();
+
+    const recoveryRes = await app.request(
+      "/api/indoor",
+      {
+        method: "POST",
+        headers: { "Content-Type": "application/json", "X-Cron-Secret": "test-cron-secret" },
+        body: JSON.stringify({
+          deviceId: "amf870-bedroom",
+          roomName: "Спальня",
+          model: "AMF870/15",
+          temperature: 22,
+          humidity: 50,
+          pm25: 3,
+          powerOn: true,
+        }),
+      },
+      env,
+    );
+    expect(recoveryRes.status).toBe(200);
+    expect(sentMessages).toHaveLength(1);
+    expect(sentMessages[0]?.text).toContain("восстановлены");
+  });
 });

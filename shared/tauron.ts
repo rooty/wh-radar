@@ -46,12 +46,29 @@ export interface TauronDailyPoint {
   date: string; // YYYY-MM-DD
   consumed: number;
   produced: number;
+  avgTempC?: number | null;
 }
 
 export interface TauronMonthlyPoint {
   ym: string; // YYYY-MM
   consumed: number;
   produced: number;
+}
+
+export interface TauronBillingCycle {
+  from: string; // YYYY-MM-DD
+  to: string; // YYYY-MM-DD
+  consumed: number;
+  estimatedPln: number;
+  daysElapsed: number;
+  daysTotal: number;
+}
+
+export interface TauronYoyComparison {
+  prevYm: string;
+  prevConsumed: number;
+  currentConsumed: number;
+  diffPct: number | null;
 }
 
 export interface TauronSummaryDTO {
@@ -62,6 +79,11 @@ export interface TauronSummaryDTO {
   latestDayHours: TauronHourlyPoint[];
   last7DaysConsumed: number;
   last7DaysProduced: number;
+  recentAvgDailyKwh: number;
+  monthForecastKwh: number;
+  monthForecastPln: number;
+  yoy: TauronYoyComparison | null;
+  billingCycle: TauronBillingCycle | null;
   dailySeries: TauronDailyPoint[]; // до 14 последних дней по возрастанию даты
   monthlySeries: TauronMonthlyPoint[]; // до 13 последних месяцев по возрастанию
   currentMonthConsumed: number;
@@ -71,6 +93,59 @@ export interface TauronSummaryDTO {
   totalRows: number;
   firstTs: string | null;
   lastTs: string | null;
+}
+
+/**
+ * 2-месячный расчётный цикл Tauron по фактуре клиента (например 20.07–19.09, 20.09–19.11, 20.11–19.01):
+ * начинается 20-го числа нечётного месяца и заканчивается 19-го числа через 2 месяца.
+ */
+export function computeBillingCycleDates(isoDate: string): {
+  from: string;
+  to: string;
+  daysElapsed: number;
+  daysTotal: number;
+} {
+  const [yStr, mStr, dStr] = isoDate.split("-");
+  const y = Number(yStr);
+  const m = Number(mStr);
+  const d = Number(dStr);
+  if (!Number.isFinite(y) || !Number.isFinite(m) || !Number.isFinite(d)) {
+    return { from: isoDate, to: isoDate, daysElapsed: 1, daysTotal: 60 };
+  }
+
+  // Начало текущего 2-месячного цикла: 20-е число нечётного месяца
+  let startY = y;
+  let startM: number;
+  if (m % 2 === 1) {
+    if (d >= 20) {
+      startM = m;
+    } else {
+      startM = m - 2;
+      if (startM <= 0) {
+        startM += 12;
+        startY -= 1;
+      }
+    }
+  } else {
+    startM = m - 1;
+  }
+
+  let endY = startY;
+  let endM = startM + 2;
+  if (endM > 12) {
+    endM -= 12;
+    endY += 1;
+  }
+
+  const from = `${startY}-${String(startM).padStart(2, "0")}-20`;
+  const to = `${endY}-${String(endM).padStart(2, "0")}-19`;
+  const fromMs = Date.parse(`${from}T00:00:00Z`);
+  const toMs = Date.parse(`${to}T00:00:00Z`);
+  const curMs = Date.parse(`${isoDate}T00:00:00Z`);
+  const daysTotal = Math.max(1, Math.round((toMs - fromMs) / 86_400_000) + 1);
+  const daysElapsed = Math.max(1, Math.min(daysTotal, Math.round((curMs - fromMs) / 86_400_000) + 1));
+
+  return { from, to, daysElapsed, daysTotal };
 }
 
 export interface TauronMorningReport {

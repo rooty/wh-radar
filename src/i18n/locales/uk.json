@@ -69,6 +69,7 @@
   },
   "nav": {
     "forecast": "Прогноз",
+    "home": "Дім і енергія",
     "radar": "Радар опадів",
     "alerts": "Сповіщення в Telegram",
     "comingSoon": "Незабаром"
@@ -198,6 +199,28 @@
       "comfort": "комфортно",
       "humid": "волого"
     },
+    "advice": {
+      "keep_closed": "Вікна краще тримати зачиненими — високий PM2.5 надворі",
+      "ventilate": "Можна провітрити — надворі повітря свіжіше",
+      "humidify": "Вдома сухо (<35%) — варто зволожити",
+      "good": "Мікроклімат у нормі"
+    },
+    "ctrl": {
+      "title": "Керування очищувачем",
+      "powerOn": "Увімкнути",
+      "powerOff": "Вимкнути",
+      "auto": "Auto",
+      "sleep": "Sleep",
+      "turbo": "Turbo",
+      "fan": "Вентилятор",
+      "circulation": "Циркуляція",
+      "heating": "Обігрів",
+      "targetTemp": "Ціль {{temp}}°C",
+      "pending": "Команда в черзі…",
+      "sent": "Команду надіслано (~15 с)",
+      "linkRequired": "Прив'яжіть Telegram для керування пристроєм",
+      "linkBtn": "Прив'язати Telegram"
+    },
     "history24h": "Динаміка за 24 год"
   },
   "energy": {
@@ -207,6 +230,10 @@
     "lastDay": "День ({{date}})",
     "last7": "За 7 днів",
     "month": "Місяць ({{month}})",
+    "forecastMonth": "Прогноз місяця: ~{{kwh}} ({{pln}} zł)",
+    "yoy": "До {{ym}}: {{diff}}",
+    "cycleTitle": "Цикл {{from}}–{{to}}",
+    "cycleProgress": "{{elapsed}}/{{total}} дн.",
     "prevMonth": "минул. {{val}}",
     "prevMonthCost": "минул. ~{{val}} zł",
     "tariff": "G11 · Тариф",
@@ -216,7 +243,12 @@
     "tab14d": "14 днів",
     "tab12m": "12 місяців",
     "dailyChart": "Споживання по днях (14 дн.)",
+    "tempHint": "Наведіть на стовпець, щоб побачити вартість і °C надворі",
     "monthlyChart": "Споживання по місяцях",
     "hourlyChart": "Профіль по годинах ({{date}})"
+  },
+  "homeStrip": {
+    "title": "Дім і енергія",
+    "open": "Детальніше"
   }
 }

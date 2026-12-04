@@ -1,13 +1,13 @@
 #!/usr/bin/env python3
-"""Poll a Philips Air Performer / AirPurifier via local CoAP (UDP 5683) and push telemetry to wh-radar.
+"""Poll a Philips Air Performer / AirPurifier via local CoAP (UDP 5683), push telemetry
+to wh-radar, and optionally execute queued remote control commands from /api/indoor/commands.
 
 Requirements:
   pip install aioairctrl
-  (or run via: uv run --with aioairctrl scripts/philips-collector.py ...)
 
 Examples:
   WH_RADAR_SECRET=... python3 scripts/philips-collector.py --host 192.168.0.101 --once
-  WH_RADAR_SECRET_FILE=/etc/wh-radar/secret python3 scripts/philips-collector.py --host 192.168.0.101 --interval 300
+  python3 scripts/philips-collector.py --host 192.168.0.101 --secret-file ~/.secret --poll-commands
 """
 
 from __future__ import annotations
@@ -17,10 +17,19 @@ import asyncio
 import json
 import os
 import sys
+import time
 import urllib.error
 import urllib.request
 from pathlib import Path
 from typing import Any
+
+
+async def _shutdown_client(client: Any) -> None:
+    shutdown = getattr(client, "shutdown", None)
+    if callable(shutdown):
+        res = shutdown()
+        if asyncio.iscoroutine(res):
+            await res
 
 
 async def fetch_philips_status(host: str, timeout: float = 12.0) -> dict[str, Any]:
@@ -44,25 +53,34 @@ async def fetch_philips_status(host: str, timeout: float = 12.0) -> dict[str, An
 
         return await asyncio.wait_for(first_observe(), timeout=timeout)
     finally:
-        shutdown = getattr(client, "shutdown", None)
-        if callable(shutdown):
-            res = shutdown()
-            if asyncio.iscoroutine(res):
-                await res
+        await _shutdown_client(client)
 
 
-def post_to_wh_radar(url: str, secret: str, payload: dict[str, Any], timeout: float = 15.0) -> dict[str, Any]:
-    data = json.dumps(payload, ensure_ascii=False).encode("utf-8")
-    req = urllib.request.Request(
-        url,
-        data=data,
-        method="POST",
-        headers={
-            "Content-Type": "application/json",
-            "X-Cron-Secret": secret,
-            "User-Agent": "wh-radar-philips-collector/1.0",
-        },
-    )
+async def send_philips_control(host: str, values: dict[str, Any], timeout: float = 12.0) -> bool:
+    from aioairctrl import CoAPClient
+
+    client = await asyncio.wait_for(CoAPClient.create(host), timeout=timeout)
+    try:
+        return bool(await asyncio.wait_for(client.set_control_values(data=values), timeout=timeout))
+    finally:
+        await _shutdown_client(client)
+
+
+def http_json(
+    url: str,
+    secret: str,
+    method: str = "GET",
+    payload: dict[str, Any] | None = None,
+    timeout: float = 15.0,
+) -> dict[str, Any]:
+    data = None if payload is None else json.dumps(payload, ensure_ascii=False).encode("utf-8")
+    headers = {
+        "X-Cron-Secret": secret,
+        "User-Agent": "wh-radar-philips-collector/1.1",
+    }
+    if data is not None:
+        headers["Content-Type"] = "application/json"
+    req = urllib.request.Request(url, data=data, method=method, headers=headers)
     with urllib.request.urlopen(req, timeout=timeout) as resp:
         body = resp.read().decode("utf-8")
         return json.loads(body) if body else {"ok": True}
@@ -93,32 +111,113 @@ def resolve_secret(args: argparse.Namespace) -> str:
     raise SystemExit("Missing WH_RADAR_SECRET / --secret / --secret-file")
 
 
-async def run_once(host: str, url: str, secret: str, timeout: float, dry_run: bool) -> int:
+async def push_telemetry(host: str, url: str, secret: str, timeout: float, dry_run: bool) -> str | None:
     status = await fetch_philips_status(host, timeout=timeout)
     if dry_run:
         print(json.dumps(status, ensure_ascii=False, indent=2))
-        return 0
-    result = post_to_wh_radar(url, secret, status, timeout=timeout)
+        return None
+    result = await asyncio.to_thread(http_json, url, secret, "POST", status, timeout)
     reading = result.get("reading", {})
     print(
         f"ok room={reading.get('roomName')} model={reading.get('model')} "
+        f"power={reading.get('powerOn')} fn={reading.get('functionMode')} fan={reading.get('fanMode')} "
         f"temp={reading.get('temperature')}C hum={reading.get('humidity')}% "
-        f"pm25={reading.get('pm25')} iai={reading.get('allergenIndex')}"
+        f"pm25={reading.get('pm25')} iai={reading.get('allergenIndex')}",
+        flush=True,
     )
-    return 0
+    device_id = reading.get("deviceId")
+    return str(device_id) if device_id else None
+
+
+async def process_pending_commands(
+    host: str,
+    base_url: str,
+    secret: str,
+    timeout: float,
+    device_id: str | None = None,
+) -> bool:
+    cmd_url = f"{base_url.rstrip('/')}/commands"
+    if device_id:
+        cmd_url = f"{cmd_url}?deviceId={device_id}"
+    res = await asyncio.to_thread(http_json, cmd_url, secret, "GET", None, timeout)
+    commands = res.get("commands") or []
+    if not commands:
+        return False
+
+    applied_any = False
+    for cmd in commands:
+        cmd_id = cmd.get("id")
+        payload = cmd.get("payload")
+        action = cmd.get("action")
+        if not isinstance(cmd_id, int) or not isinstance(payload, dict):
+            continue
+
+        ok = False
+        err_msg: str | None = None
+        try:
+            ok = await send_philips_control(host, payload, timeout=timeout)
+            if not ok:
+                err_msg = "coap_rejected"
+        except Exception as exc:  # noqa: BLE001
+            err_msg = str(exc)[:180]
+
+        ack_url = f"{base_url.rstrip('/')}/commands/{cmd_id}/ack"
+        await asyncio.to_thread(
+            http_json,
+            ack_url,
+            secret,
+            "POST",
+            {"status": "done" if ok else "failed", "error": err_msg},
+            timeout,
+        )
+        print(
+            f"[cmd] id={cmd_id} action={action} ok={ok}" + (f" err={err_msg}" if err_msg else ""),
+            flush=True,
+        )
+        if ok:
+            applied_any = True
+
+    return applied_any
 
 
 async def main_async(args: argparse.Namespace) -> int:
     secret = "" if args.dry_run else resolve_secret(args)
     if args.once or args.dry_run:
-        return await run_once(args.host, args.url, secret, args.timeout, args.dry_run)
+        await push_telemetry(args.host, args.url, secret, args.timeout, args.dry_run)
+        return 0
+
+    telemetry_interval = max(30, args.interval)
+    cmd_interval = max(5, args.command_interval)
+    last_push = 0.0
+    known_device_id: str | None = None
 
     while True:
-        try:
-            await run_once(args.host, args.url, secret, args.timeout, False)
-        except (OSError, urllib.error.URLError, asyncio.TimeoutError, RuntimeError) as exc:
-            print(f"[warn] collector error: {exc}", file=sys.stderr)
-        await asyncio.sleep(max(30, args.interval))
+        now = time.monotonic()
+        should_push = (now - last_push) >= telemetry_interval
+
+        if args.poll_commands:
+            try:
+                applied = await process_pending_commands(
+                    args.host, args.url, secret, args.timeout, known_device_id
+                )
+                if applied:
+                    await asyncio.sleep(1.5)
+                    should_push = True
+            except (OSError, urllib.error.URLError, asyncio.TimeoutError, RuntimeError) as exc:
+                print(f"[warn] command poll error: {exc}", file=sys.stderr, flush=True)
+
+        if should_push:
+            try:
+                pushed_id = await push_telemetry(args.host, args.url, secret, args.timeout, False)
+                if pushed_id:
+                    known_device_id = pushed_id
+                last_push = time.monotonic()
+            except (OSError, urllib.error.URLError, asyncio.TimeoutError, RuntimeError) as exc:
+                print(f"[warn] collector error: {exc}", file=sys.stderr, flush=True)
+                last_push = time.monotonic() - telemetry_interval + 30
+
+        sleep_for = cmd_interval if args.poll_commands else telemetry_interval
+        await asyncio.sleep(sleep_for)
 
 
 def parse_args() -> argparse.Namespace:
@@ -135,7 +234,18 @@ def parse_args() -> argparse.Namespace:
     )
     parser.add_argument("--secret", help="X-Cron-Secret value")
     parser.add_argument("--secret-file", help="File containing secret or curl header line")
-    parser.add_argument("--interval", type=int, default=300, help="Polling interval in seconds (default: 300)")
+    parser.add_argument("--interval", type=int, default=300, help="Telemetry interval in seconds (default: 300)")
+    parser.add_argument(
+        "--poll-commands",
+        action="store_true",
+        help="Poll /api/indoor/commands and execute CoAP control commands on the purifier",
+    )
+    parser.add_argument(
+        "--command-interval",
+        type=int,
+        default=15,
+        help="Command queue polling interval in seconds when --poll-commands is enabled (default: 15)",
+    )
     parser.add_argument("--timeout", type=float, default=12.0, help="CoAP/HTTP timeout in seconds")
     parser.add_argument("--once", action="store_true", help="Fetch and push once, then exit")
     parser.add_argument("--dry-run", action="store_true", help="Print Philips JSON without posting")

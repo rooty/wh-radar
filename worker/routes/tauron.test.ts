@@ -92,4 +92,62 @@ describe("energy routes (Tauron)", () => {
       month: { ym: "2026-12", consumed: 1.5, produced: 0 },
     });
   });
+
+  it("computes forecast, billingCycle, yoy and outdoor daily avgTempC", async () => {
+    const db = createTestD1();
+    const mockFetch: typeof fetch = async (input) => {
+      const url = typeof input === "string" ? input : input instanceof URL ? input.toString() : input.url;
+      if (url.includes("api.open-meteo.com")) {
+        return new Response(
+          JSON.stringify({
+            daily: {
+              time: ["2026-11-30", "2026-12-01"],
+              temperature_2m_mean: [-2.4, 1.8],
+            },
+          }),
+          { status: 200 },
+        );
+      }
+      return new Response("not found", { status: 404 });
+    };
+
+    const app = createApp({ rateLimit: { disabled: true }, weather: { fetchImpl: mockFetch } });
+    const env = makeEnv(db);
+
+    const rows = [
+      { ts: "2025-12-01T10:00:00", consumed: 20, produced: 0 },
+      { ts: "2026-11-30T10:00:00", consumed: 25, produced: 0 },
+      { ts: "2026-12-01T10:00:00", consumed: 30, produced: 0 },
+    ];
+    await app.request(
+      "/api/energy",
+      {
+        method: "POST",
+        headers: { "Content-Type": "application/json", "X-Cron-Secret": "test-cron-secret" },
+        body: JSON.stringify({ rows }),
+      },
+      env,
+    );
+
+    const res = await app.request("/api/energy?lat=50.88&lon=19.25", undefined, env);
+    expect(res.status).toBe(200);
+    const data = (await res.json()) as {
+      monthForecastKwh: number;
+      billingCycle: { from: string; to: string; consumed: number } | null;
+      yoy: { prevYm: string; prevConsumed: number; currentConsumed: number; diffPct: number | null } | null;
+      dailySeries: Array<{ date: string; avgTempC?: number | null }>;
+    };
+
+    expect(data.monthForecastKwh).toBeGreaterThan(0);
+    expect(data.billingCycle?.from).toBe("2026-11-20");
+    expect(data.billingCycle?.to).toBe("2027-01-19");
+    expect(data.billingCycle?.consumed).toBe(55);
+    expect(data.yoy).toEqual({
+      prevYm: "2025-12",
+      prevConsumed: 20,
+      currentConsumed: 30,
+      diffPct: 50,
+    });
+    expect(data.dailySeries.find((d) => d.date === "2026-12-01")?.avgTempC).toBe(1.8);
+  });
 });

@@ -1,7 +1,10 @@
 import {
   INDOOR_BOT_MAX_AGE_SECONDS,
   isIndoorStale,
+  type DeviceCommandDTO,
   type IndoorDeviceDTO,
+  type IndoorFanMode,
+  type IndoorFunctionMode,
   type IndoorHistoryPoint,
   type IndoorHistoryStats,
   type IndoorSensorReading,
@@ -18,6 +21,8 @@ interface IndoorLatestRow {
   allergen_index: number | null;
   gas_level: number | null;
   power_on: number;
+  fan_mode: string | null;
+  function_mode: string | null;
   target_temp: number | null;
   pre_filter_pct: number | null;
   hepa_filter_pct: number | null;
@@ -45,6 +50,25 @@ interface IndoorBucketRow {
   pm25: number | null;
 }
 
+interface DeviceCommandRow {
+  id: number;
+  device_id: string;
+  action: string;
+  payload: string;
+  status: "pending" | "done" | "failed";
+  error: string | null;
+  created_at: number;
+  executed_at: number | null;
+}
+
+function asFanMode(v: string | null): IndoorFanMode | null {
+  return v === "auto" || v === "sleep" || v === "turbo" || v === "speed" ? v : null;
+}
+
+function asFunctionMode(v: string | null): IndoorFunctionMode | null {
+  return v === "fan" || v === "circulation" || v === "heating" ? v : null;
+}
+
 function mapLatestRow(
   row: IndoorLatestRow,
   nowSec: number,
@@ -62,6 +86,8 @@ function mapLatestRow(
     allergenIndex: row.allergen_index,
     gasLevel: row.gas_level,
     powerOn: row.power_on === 1,
+    fanMode: asFanMode(row.fan_mode),
+    functionMode: asFunctionMode(row.function_mode),
     targetTemp: row.target_temp,
     preFilterPct: row.pre_filter_pct,
     hepaFilterPct: row.hepa_filter_pct,
@@ -75,17 +101,27 @@ function mapLatestRow(
   };
 }
 
-export async function saveIndoorReading(db: D1Database, r: IndoorSensorReading): Promise<void> {
+export async function saveIndoorReading(
+  db: D1Database,
+  r: IndoorSensorReading,
+): Promise<{ recoveredAfterMin: number | null }> {
   const cutoff = r.recordedAt - 7 * 24 * 3600;
+  const offlineKey = `home:offline:${r.deviceId}`;
+  const offlineRow = await db
+    .prepare("SELECT sent_at FROM system_alert_log WHERE alert_key = ?")
+    .bind(offlineKey)
+    .first<{ sent_at: number }>()
+    .catch(() => null);
+
   await db.batch([
     db
       .prepare(
         `INSERT INTO indoor_latest (
            device_id, room_name, model, firmware,
            temperature, humidity, pm25, allergen_index, gas_level,
-           power_on, target_temp, pre_filter_pct, hepa_filter_pct,
+           power_on, fan_mode, function_mode, target_temp, pre_filter_pct, hepa_filter_pct,
            pre_filter_hours, hepa_filter_hours, rssi, recorded_at, updated_at
-         ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, unixepoch())
+         ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, unixepoch())
          ON CONFLICT(device_id) DO UPDATE SET
            room_name = excluded.room_name,
            model = excluded.model,
@@ -96,6 +132,8 @@ export async function saveIndoorReading(db: D1Database, r: IndoorSensorReading):
            allergen_index = excluded.allergen_index,
            gas_level = excluded.gas_level,
            power_on = excluded.power_on,
+           fan_mode = excluded.fan_mode,
+           function_mode = excluded.function_mode,
            target_temp = excluded.target_temp,
            pre_filter_pct = excluded.pre_filter_pct,
            hepa_filter_pct = excluded.hepa_filter_pct,
@@ -116,6 +154,8 @@ export async function saveIndoorReading(db: D1Database, r: IndoorSensorReading):
         r.allergenIndex,
         r.gasLevel,
         r.powerOn ? 1 : 0,
+        r.fanMode,
+        r.functionMode,
         r.targetTemp,
         r.preFilterPct,
         r.hepaFilterPct,
@@ -141,6 +181,14 @@ export async function saveIndoorReading(db: D1Database, r: IndoorSensorReading):
       ),
     db.prepare("DELETE FROM indoor_history WHERE recorded_at < ?").bind(cutoff),
   ]);
+
+  if (offlineRow) {
+    await db.prepare("DELETE FROM system_alert_log WHERE alert_key = ?").bind(offlineKey).run();
+    const downMin = Math.max(1, Math.round((Math.floor(Date.now() / 1000) - offlineRow.sent_at) / 60));
+    return { recoveredAfterMin: downMin };
+  }
+
+  return { recoveredAfterMin: null };
 }
 
 export async function listIndoorDevices(
@@ -153,7 +201,7 @@ export async function listIndoorDevices(
       .prepare(
         `SELECT device_id, room_name, model, firmware,
                 temperature, humidity, pm25, allergen_index, gas_level,
-                power_on, target_temp, pre_filter_pct, hepa_filter_pct,
+                power_on, fan_mode, function_mode, target_temp, pre_filter_pct, hepa_filter_pct,
                 pre_filter_hours, hepa_filter_hours, rssi, recorded_at
          FROM indoor_latest
          ORDER BY recorded_at DESC`,
@@ -243,7 +291,7 @@ async function getLatestIndoorSince(
       .prepare(
         `SELECT device_id, room_name, model, firmware,
                 temperature, humidity, pm25, allergen_index, gas_level,
-                power_on, target_temp, pre_filter_pct, hepa_filter_pct,
+                power_on, fan_mode, function_mode, target_temp, pre_filter_pct, hepa_filter_pct,
                 pre_filter_hours, hepa_filter_hours, rssi, recorded_at
          FROM indoor_latest
          WHERE recorded_at >= ?
@@ -257,4 +305,105 @@ async function getLatestIndoorSince(
   } catch {
     return null;
   }
+}
+
+function mapCommandRow(r: DeviceCommandRow): DeviceCommandDTO {
+  let payload: Record<string, unknown> = {};
+  try {
+    payload = JSON.parse(r.payload) as Record<string, unknown>;
+  } catch {
+    payload = {};
+  }
+  return {
+    id: r.id,
+    deviceId: r.device_id,
+    action: r.action,
+    payload,
+    status: r.status,
+    error: r.error,
+    createdAt: r.created_at,
+    executedAt: r.executed_at,
+  };
+}
+
+export async function enqueueDeviceCommand(
+  db: D1Database,
+  deviceId: string,
+  action: string,
+  coapPayload: Record<string, number>,
+): Promise<DeviceCommandDTO> {
+  const payloadJson = JSON.stringify(coapPayload);
+  const res = await db
+    .prepare(
+      `INSERT INTO device_commands (device_id, action, payload, status)
+       VALUES (?, ?, ?, 'pending')
+       RETURNING id, device_id, action, payload, status, error, created_at, executed_at`,
+    )
+    .bind(deviceId, action, payloadJson)
+    .first<DeviceCommandRow>();
+
+  if (!res) {
+    throw new Error("Failed to enqueue device command");
+  }
+  return mapCommandRow(res);
+}
+
+export async function listPendingDeviceCommands(
+  db: D1Database,
+  deviceId?: string,
+): Promise<DeviceCommandDTO[]> {
+  // Протухшие команды (> 10 минут) переводим в failed, чтобы не сработали с опозданием
+  await db
+    .prepare(
+      `UPDATE device_commands
+       SET status = 'failed', error = 'expired', executed_at = unixepoch()
+       WHERE status = 'pending' AND created_at < unixepoch() - 600`,
+    )
+    .run();
+
+  const rows = deviceId
+    ? await db
+        .prepare(
+          `SELECT id, device_id, action, payload, status, error, created_at, executed_at
+           FROM device_commands
+           WHERE status = 'pending' AND device_id = ?
+           ORDER BY id ASC
+           LIMIT 20`,
+        )
+        .bind(deviceId)
+        .all<DeviceCommandRow>()
+    : await db
+        .prepare(
+          `SELECT id, device_id, action, payload, status, error, created_at, executed_at
+           FROM device_commands
+           WHERE status = 'pending'
+           ORDER BY id ASC
+           LIMIT 20`,
+        )
+        .all<DeviceCommandRow>();
+
+  return rows.results.map(mapCommandRow);
+}
+
+export async function ackDeviceCommand(
+  db: D1Database,
+  id: number,
+  status: "done" | "failed",
+  error: string | null = null,
+): Promise<boolean> {
+  const res = await db
+    .prepare(
+      `UPDATE device_commands
+       SET status = ?, error = ?, executed_at = unixepoch()
+       WHERE id = ? AND status = 'pending'`,
+    )
+    .bind(status, error, id)
+    .run();
+
+  // Чистим выполненные команды старше 3 дней
+  await db
+    .prepare("DELETE FROM device_commands WHERE status != 'pending' AND created_at < unixepoch() - 259200")
+    .run();
+
+  return (res.meta.changes ?? 0) > 0;
 }
