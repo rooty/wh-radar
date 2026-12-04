@@ -77,14 +77,19 @@ def resolve_secret(args: argparse.Namespace) -> str:
     secret_file = args.secret_file or os.environ.get("WH_RADAR_SECRET_FILE", "")
     if secret_file:
         text = Path(secret_file).read_text(encoding="utf-8")
-        for line in text.splitlines():
-            line = line.strip()
-            if not line or line.startswith("#"):
-                continue
-            # Поддержка формата curl config (`header = "X-Cron-Secret: ..."`) и чистого токена
-            if "X-Cron-Secret:" in line:
-                return line.split("X-Cron-Secret:", 1)[1].strip().strip('"').strip("'")
-            return line
+        lines = [
+            line.strip()
+            for line in text.splitlines()
+            if line.strip() and not line.strip().startswith("#")
+        ]
+        # Сначала ищем строку вида `header = "X-Cron-Secret: ..."` в curl config
+        for line in lines:
+            if "x-cron-secret:" in line.lower():
+                idx = line.lower().index("x-cron-secret:") + len("x-cron-secret:")
+                return line[idx:].strip().strip('"').strip("'")
+        if len(lines) == 1:
+            return lines[0]
+        raise SystemExit(f"Could not find X-Cron-Secret in {secret_file}")
     raise SystemExit("Missing WH_RADAR_SECRET / --secret / --secret-file")
 
 
