@@ -174,5 +174,29 @@
     "wind": "Вітер",
     "precip": "Опади",
     "aqi": "AQI"
+  },
+  "indoor": {
+    "title": "Вдома · {{room}}",
+    "on": "Увімк",
+    "off": "Вимк",
+    "stale": "застаріло",
+    "temp": "Температура",
+    "humidity": "Вологість",
+    "allergens": "Алергени",
+    "gas": "Гази / VOC",
+    "filters": "Фільтри",
+    "preFilter": "преф.",
+    "vsOutside": "від вулиці",
+    "outdoorPm": "вулиця {{val}}",
+    "level": {
+      "good": "Повітря чисте",
+      "moderate": "Помірно",
+      "poor": "Забруднено"
+    },
+    "humState": {
+      "dry": "сухо",
+      "comfort": "комфортно",
+      "humid": "волого"
+    }
   }
 }

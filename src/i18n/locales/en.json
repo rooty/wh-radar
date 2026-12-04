@@ -174,5 +174,29 @@
     "wind": "Wind",
     "precip": "Precip",
     "aqi": "AQI"
+  },
+  "indoor": {
+    "title": "Indoor · {{room}}",
+    "on": "On",
+    "off": "Off",
+    "stale": "stale",
+    "temp": "Temperature",
+    "humidity": "Humidity",
+    "allergens": "Allergens",
+    "gas": "Gas / VOC",
+    "filters": "Filters",
+    "preFilter": "pre",
+    "vsOutside": "vs outside",
+    "outdoorPm": "outside {{val}}",
+    "level": {
+      "good": "Clean air",
+      "moderate": "Moderate",
+      "poor": "Poor air"
+    },
+    "humState": {
+      "dry": "dry",
+      "comfort": "comfortable",
+      "humid": "humid"
+    }
   }
 }

@@ -1,8 +1,24 @@
 import { useQuery } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
 import type { Lang } from "../../shared/i18n";
+import type { IndoorApiResponse } from "../../shared/indoor";
 import type { ForecastData, GeoLocationResult } from "../../shared/weather";
 import type { SavedLocation } from "../types/preferences";
+
+export function useIndoorQuery() {
+  return useQuery<IndoorApiResponse>({
+    queryKey: ["indoor"],
+    staleTime: 60 * 1000,
+    refetchInterval: 2 * 60 * 1000,
+    queryFn: async () => {
+      const res = await fetch("/api/indoor");
+      if (!res.ok) {
+        throw new Error(`Indoor error: ${res.status}`);
+      }
+      return (await res.json()) as IndoorApiResponse;
+    },
+  });
+}
 
 export function useForecastQuery(lat: number, lon: number) {
   return useQuery<ForecastData>({

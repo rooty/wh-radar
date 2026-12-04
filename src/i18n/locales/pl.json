@@ -174,5 +174,29 @@
     "wind": "Wiatr",
     "precip": "Opady",
     "aqi": "AQI"
+  },
+  "indoor": {
+    "title": "W domu · {{room}}",
+    "on": "Wł.",
+    "off": "Wył.",
+    "stale": "nieaktualne",
+    "temp": "Temperatura",
+    "humidity": "Wilgotność",
+    "allergens": "Alergeny",
+    "gas": "Gazy / VOC",
+    "filters": "Filtry",
+    "preFilter": "wstęp.",
+    "vsOutside": "vs zewnątrz",
+    "outdoorPm": "zewn. {{val}}",
+    "level": {
+      "good": "Czyste powietrze",
+      "moderate": "Umiarkowanie",
+      "poor": "Zanieczyszczone"
+    },
+    "humState": {
+      "dry": "sucho",
+      "comfort": "komfortowo",
+      "humid": "wilgotno"
+    }
   }
 }

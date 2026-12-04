@@ -1,5 +1,6 @@
 import { formatBotCommandLines } from "./botCommands";
 import type { Lang } from "./i18n";
+import type { IndoorDeviceDTO } from "./indoor";
 import { formatPrecip, formatPressure, formatTemp, formatWind, formatWindDirection } from "./units";
 import type { ForecastData, Units } from "./weather";
 import { describeWmoCode } from "./wmo";
@@ -140,11 +141,32 @@ export const BOT_COPY: Record<Lang, BotCopy> = {
   },
 };
 
+const INDOOR_TITLE: Record<Lang, (room: string) => string> = {
+  ru: (room) => `🏠 <b>Дома (${escapeHtml(room)}):</b>`,
+  en: (room) => `🏠 <b>Indoor (${escapeHtml(room)}):</b>`,
+  uk: (room) => `🏠 <b>Вдома (${escapeHtml(room)}):</b>`,
+  pl: (room) => `🏠 <b>W domu (${escapeHtml(room)}):</b>`,
+};
+
+export function formatBotIndoorLine(
+  indoor: IndoorDeviceDTO,
+  lang: Lang,
+  units: Units,
+): string {
+  const parts: string[] = [];
+  if (indoor.temperature !== null) parts.push(formatTemp(indoor.temperature, units));
+  if (indoor.humidity !== null) parts.push(`${Math.round(indoor.humidity)}%`);
+  if (indoor.pm25 !== null) parts.push(`PM2.5 ${indoor.pm25} µg/m³`);
+  if (indoor.allergenIndex !== null) parts.push(`IAI ${indoor.allergenIndex}`);
+  return `${INDOOR_TITLE[lang](indoor.roomName)} ${parts.join(" · ")}`;
+}
+
 export function formatBotNow(
   city: string,
   forecast: ForecastData,
   lang: Lang,
   units: Units,
+  indoor?: IndoorDeviceDTO | null,
 ): string {
   const c = BOT_COPY[lang];
   const cur = forecast.current;
@@ -158,6 +180,9 @@ export function formatBotNow(
   ];
   if (cur.precipitation > 0) {
     lines.push(`${c.precip}: ${formatPrecip(cur.precipitation, units, lang)}`);
+  }
+  if (indoor) {
+    lines.push(formatBotIndoorLine(indoor, lang, units));
   }
   return lines.join("\n");
 }

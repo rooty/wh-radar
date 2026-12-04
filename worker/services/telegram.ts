@@ -16,6 +16,7 @@ import {
   type UserRow,
 } from "./db";
 import { reverseGeocode, searchCities } from "./geocode";
+import { getFreshIndoorForBot } from "./indoor";
 import { fetchForecast } from "./weather";
 
 export interface TelegramInlineButton {
@@ -563,13 +564,16 @@ export async function handleTelegramUpdate(
       return;
     }
 
-    const { data: forecast } = await fetchForecast(target.lat, target.lon, {
-      includeAirQuality: false,
-      fetchImpl,
-    });
+    const [{ data: forecast }, indoor] = await Promise.all([
+      fetchForecast(target.lat, target.lon, {
+        includeAirQuality: false,
+        fetchImpl,
+      }),
+      cmd === "/now" && arg.length < 2 ? getFreshIndoorForBot(env.DB) : Promise.resolve(null),
+    ]);
 
     if (cmd === "/now") {
-      await sendReply(formatBotNow(target.name, forecast, user.lang, user.units));
+      await sendReply(formatBotNow(target.name, forecast, user.lang, user.units, indoor));
     } else if (cmd === "/today") {
       await sendReply(formatBotToday(target.name, forecast, user.lang, user.units));
     } else {

@@ -1,5 +1,5 @@
 import { DEFAULT_ALERT_THRESHOLDS, type AlertType } from "../../shared/alerts";
-import { escapeHtml } from "../../shared/botI18n";
+import { escapeHtml, formatBotIndoorLine } from "../../shared/botI18n";
 import type { Lang } from "../../shared/i18n";
 import { formatPrecip, formatTemp, formatWind } from "../../shared/units";
 import type { ForecastData, Units } from "../../shared/weather";
@@ -7,6 +7,7 @@ import { describeWmoCode, isPrecipCode, isStormCode } from "../../shared/wmo";
 import type { Env } from "../env";
 import { generateDailySummary } from "./aiSummary";
 import { markTelegramBlocked } from "./db";
+import { getFreshIndoorForBot } from "./indoor";
 import { sendTelegramMessage } from "./telegram";
 import { fetchForecast, roundCoord } from "./weather";
 
@@ -441,6 +442,13 @@ export async function runScheduledAlerts(
     grouped.set(groupKey, existing);
   }
 
+  const hasDailySummary = Array.from(grouped.values()).some((g) =>
+    g.items.some((item) => item.type === "daily_summary"),
+  );
+  const freshIndoor = hasDailySummary
+    ? await getFreshIndoorForBot(env.DB, Math.floor(nowMs / 1000))
+    : null;
+
   let sent = 0;
   for (const group of grouped.values()) {
     const header = ALERT_TEMPLATES[group.lang].header(group.locationName);
@@ -455,11 +463,15 @@ export async function runScheduledAlerts(
           env,
           { fetchImpl },
         );
-        return [
+        const parts = [
           item.line,
           `🧥 <b>${CLOTHING_LABEL[group.lang]}:</b> ${escapeHtml(summaryRes.sections.dayClothing)}`,
           `🌿 <b>${ALLERGENS_LABEL[group.lang]}:</b> ${escapeHtml(summaryRes.sections.airAllergens)}`,
-        ].join("\n");
+        ];
+        if (freshIndoor) {
+          parts.push(formatBotIndoorLine(freshIndoor, group.lang, group.units));
+        }
+        return parts.join("\n");
       }),
     );
     const text = [header, ...lines].join("\n");

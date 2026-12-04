@@ -82,4 +82,32 @@ describe("botI18n formatters", () => {
       }
     }
   });
+
+  it("includes indoor sensor summary in /now when provided", () => {
+    const out = formatBotNow("Rudniki", SAMPLE_FORECAST, "ru", "metric", {
+      deviceId: "amf870",
+      roomName: "Спальня",
+      model: "AMF870/15",
+      firmware: "0.9.1",
+      temperature: 19,
+      humidity: 64,
+      pm25: 2,
+      allergenIndex: 1,
+      gasLevel: 1,
+      powerOn: true,
+      targetTemp: 23,
+      preFilterPct: 47,
+      hepaFilterPct: 85,
+      preFilterHours: 337,
+      hepaFilterHours: 12240,
+      rssi: -55,
+      recordedAt: 1_760_000_000,
+      stale: false,
+      stats24h: null,
+    });
+    expect(out).toContain("Дома (Спальня):");
+    expect(out).toContain("19°C");
+    expect(out).toContain("64%");
+    expect(out).toContain("PM2.5 2 µg/m³");
+  });
 });

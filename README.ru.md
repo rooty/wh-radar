@@ -133,18 +133,35 @@ curl -fsS -X POST "https://<your-worker>.workers.dev/api/cron/alerts" \
 
 ---
 
+## Опционально: датчики Philips Air Performer (дом)
+
+Если в вашей домашней сети есть очиститель Philips Air Performer (`AMF765` / `AMF870`) с открытым локальным CoAP (`UDP 5683`), можно передавать температуру, влажность, PM2.5, индекс аллергенов (IAI), газы/VOC и остаток фильтров в `wh-radar`:
+
+```bash
+uv run --with aioairctrl python3 scripts/philips-collector.py \
+  --host 192.168.0.101 \
+  --url https://<your-worker>.workers.dev/api/indoor \
+  --secret "<CRON_SECRET>" \
+  --interval 300
+```
+
+После первых данных на вкладке прогноза появится карточка **«Дома»**, а свежие комнатные показатели начнут автоматически добавляться в ответы бота `/now` и утреннюю сводку `daily_summary`.
+
+---
+
 ## Структура проекта
 
 ```text
 src/
-  components/    React-компоненты (прогноз, AI-сводка, радар, панель алертов, сравнение)
+  components/    React-компоненты (прогноз, AI-сводка, IndoorAirCard, радар, панель алертов, сравнение)
   hooks/         Хуки настроек (localStorage + D1) и запросов TanStack Query
   i18n/          Локализация интерфейса (ru, en, uk, pl)
 worker/
-  routes/        Hono API (/api/forecast, /api/alerts, /api/telegram, /api/me, ...)
-  services/      Погода, геокодер, радар, AI-сводка, движок оповещений, бот, сессии, D1
+  routes/        Hono API (/api/forecast, /api/alerts, /api/indoor, /api/telegram, /api/me, ...)
+  services/      Погода, геокодер, радар, AI-сводка, домашние датчики, оповещения, бот, сессии, D1
 shared/          Общие типы, коды WMO, единицы измерения, команды и переводы бота
-migrations/      SQL-миграции Cloudflare D1 (0001_init, 0002_pollen_alert, 0003_shared_alerts)
+migrations/      SQL-миграции Cloudflare D1 (0001..0004)
+scripts/         Опциональный сборщик данных с Philips Air Performer (philips-collector.py)
 docs/            Скриншоты и материалы для документации
 ```
 

@@ -163,6 +163,24 @@ curl -fsS -X POST "https://<your-worker>.workers.dev/api/cron/alerts" \
 | `POST / DELETE /api/telegram/link` | Generate or revoke Telegram deep-link token |
 | `POST /api/telegram/webhook` | Telegram Bot webhook receiver (`X-Telegram-Bot-Api-Secret-Token`) |
 | `POST /api/telegram/sync-commands` | Sync localized slash commands to Telegram Bot API |
+| `GET /api/indoor` | Read latest indoor air-quality sensor readings and 24h stats |
+| `POST /api/indoor` | Push indoor sensor telemetry (e.g., Philips Air Performer) with `X-Cron-Secret` |
+
+---
+
+## Optional: Philips Air Performer Indoor Sensors
+
+If you run a Philips Air Performer (`AMF765` / `AMF870`) with local CoAP (`UDP 5683`) enabled on your home LAN, you can stream indoor temperature, humidity, PM2.5, allergen index (IAI), gas/VOC, and filter health into `wh-radar`:
+
+```bash
+uv run --with aioairctrl python3 scripts/philips-collector.py \
+  --host 192.168.0.101 \
+  --url https://<your-worker>.workers.dev/api/indoor \
+  --secret "<CRON_SECRET>" \
+  --interval 300
+```
+
+Once readings arrive, an **Indoor** card appears on the Forecast page and recent indoor metrics are automatically included in Telegram `/now` and morning `daily_summary` briefings.
 
 ---
 
@@ -170,14 +188,15 @@ curl -fsS -X POST "https://<your-worker>.workers.dev/api/cron/alerts" \
 
 ```text
 src/
-  components/    React UI cards (Forecast, AI Briefing, RadarMap, AlertsPanel, CompareModal, ...)
+  components/    React UI cards (Forecast, AI Briefing, IndoorAirCard, RadarMap, AlertsPanel, CompareModal, ...)
   hooks/         Preferences (localStorage + D1 sync) and TanStack Query hooks
   i18n/          Frontend translations (ru, en, uk, pl)
 worker/
-  routes/        Hono API routes (/api/forecast, /api/alerts, /api/telegram, /api/me, ...)
-  services/      Weather, Geocoding, Radar, AI Summary, Alerts engine, Telegram bot, Session, D1
+  routes/        Hono API routes (/api/forecast, /api/alerts, /api/indoor, /api/telegram, /api/me, ...)
+  services/      Weather, Geocoding, Radar, AI Summary, Indoor, Alerts, Telegram bot, Session, D1
 shared/          Shared types, WMO codes, unit conversions, rule labels, bot commands & i18n
-migrations/      Cloudflare D1 SQL migrations (0001_init, 0002_pollen_alert, 0003_shared_alerts)
+migrations/      Cloudflare D1 SQL migrations (0001..0004)
+scripts/         Optional Philips Air Performer local CoAP collector (philips-collector.py)
 docs/            Screenshots and documentation assets
 ```
 

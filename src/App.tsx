@@ -9,6 +9,7 @@ import { DailyForecast } from "./components/DailyForecast";
 import { DailySummaryCard } from "./components/DailySummaryCard";
 import { EnvironmentAndGarden } from "./components/EnvironmentAndGarden";
 import { HourlyForecast } from "./components/HourlyForecast";
+import { IndoorAirCard } from "./components/IndoorAirCard";
 import { NowcastStrip } from "./components/NowcastStrip";
 import { TopBar } from "./components/TopBar";
 import { usePreferences } from "./hooks/usePreferences";
@@ -212,6 +213,12 @@ export default function App() {
                     hourly={forecastQuery.data.hourly}
                     units={units}
                     timeFormat={timeFormat}
+                  />
+                  <IndoorAirCard
+                    units={units}
+                    timeFormat={timeFormat}
+                    outdoorTemp={forecastQuery.data.current.temperature}
+                    outdoorPm25={forecastQuery.data.airQuality?.pm25 ?? null}
                   />
                   <EnvironmentAndGarden
                     airQuality={forecastQuery.data.airQuality}

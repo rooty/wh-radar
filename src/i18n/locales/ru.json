@@ -174,5 +174,29 @@
     "wind": "Ветер",
     "precip": "Осадки",
     "aqi": "AQI"
+  },
+  "indoor": {
+    "title": "Дома · {{room}}",
+    "on": "Вкл",
+    "off": "Выкл",
+    "stale": "устарело",
+    "temp": "Температура",
+    "humidity": "Влажность",
+    "allergens": "Аллергены",
+    "gas": "Газы / VOC",
+    "filters": "Фильтры",
+    "preFilter": "преф.",
+    "vsOutside": "от улицы",
+    "outdoorPm": "улица {{val}}",
+    "level": {
+      "good": "Воздух чистый",
+      "moderate": "Умеренно",
+      "poor": "Загрязнено"
+    },
+    "humState": {
+      "dry": "сухо",
+      "comfort": "комфортно",
+      "humid": "влажно"
+    }
   }
 }
