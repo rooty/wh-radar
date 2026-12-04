@@ -3,10 +3,9 @@ import { normalizeLang } from "../../shared/i18n";
 import type { Env } from "../env";
 import { reverseGeocode, searchCities } from "../services/geocode";
 import { generateDailySummary, type HomeBriefingContext } from "../services/aiSummary";
-import { getLocalDateTimeParts } from "../services/alerts";
-import { getFreshIndoorForBot } from "../services/indoor";
+import { listIndoorDevices } from "../services/indoor";
 import { fetchRadarMetadata } from "../services/radar";
-import { getTauronMorningReportForBot } from "../services/tauron";
+import { getTauronSummary } from "../services/tauron";
 import { fetchForecast, parseCoordinates, WeatherUpstreamError } from "../services/weather";
 
 export interface WeatherRouteDeps {
@@ -100,25 +99,29 @@ export function createWeatherRoutes(deps: WeatherRouteDeps = {}) {
         fetchImpl: deps.fetchImpl,
       });
       let homeContext: HomeBriefingContext | null = null;
-      if (c.env?.DB) {
-        const localTodayIso = getLocalDateTimeParts(
-          Date.now(),
-          forecast.location.utcOffsetSeconds,
-        ).date;
-        const [indoor, tauron] = await Promise.all([
-          getFreshIndoorForBot(c.env.DB),
-          getTauronMorningReportForBot(c.env.DB, localTodayIso),
+      if (c.env?.DB && typeof c.env.DB.prepare === "function") {
+        const [devices, tauronSummary] = await Promise.all([
+          listIndoorDevices(c.env.DB).catch(() => []),
+          getTauronSummary(c.env.DB).catch(() => null),
         ]);
-        if (indoor || tauron) {
+        const indoor = devices[0] ?? null;
+        const hasTauron = Boolean(tauronSummary && tauronSummary.totalRows > 0 && tauronSummary.latestDate);
+        if (indoor || hasTauron) {
           homeContext = {
             roomName: indoor?.roomName ?? "Home",
             tempC: indoor?.temperature ?? null,
             humidity: indoor?.humidity ?? null,
             pm25: indoor?.pm25 ?? null,
+            tempMin24h: indoor?.stats24h?.tempMin ?? null,
+            tempMax24h: indoor?.stats24h?.tempMax ?? null,
+            humidityMin24h: indoor?.stats24h?.humidityMin ?? null,
+            humidityMax24h: indoor?.stats24h?.humidityMax ?? null,
             stale: indoor?.stale ?? true,
-            tauronLatestDate: tauron?.yesterday?.date ?? null,
-            tauronLatestKwh: tauron?.yesterday?.consumed ?? null,
-            tauronMonthKwh: tauron?.month?.consumed ?? null,
+            tauronLatestDate: tauronSummary?.latestDate ?? null,
+            tauronLatestKwh: tauronSummary?.latestDayConsumed ?? null,
+            tauronAvg7dKwh: tauronSummary?.recentAvgDailyKwh ?? null,
+            tauronMonthKwh: tauronSummary?.currentMonthConsumed ?? null,
+            tauronMonthForecastKwh: tauronSummary?.monthForecastKwh ?? null,
           };
         }
       }
@@ -126,7 +129,7 @@ export function createWeatherRoutes(deps: WeatherRouteDeps = {}) {
         fetchImpl: deps.fetchImpl,
         homeContext,
       });
-      c.header("Cache-Control", "public, max-age=600");
+      c.header("Cache-Control", "public, max-age=180");
       return c.json(result);
     } catch (err) {
       if (err instanceof WeatherUpstreamError) {

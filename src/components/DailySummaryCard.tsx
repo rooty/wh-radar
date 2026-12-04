@@ -27,7 +27,7 @@ export function DailySummaryCard({ location, units }: DailySummaryCardProps) {
 
   const query = useQuery<SummaryResponse>({
     queryKey: [
-      "summary-v4",
+      "summary-v5",
       Math.round(location.lat * 100) / 100,
       Math.round(location.lon * 100) / 100,
       lang,
@@ -41,6 +41,7 @@ export function DailySummaryCard({ location, units }: DailySummaryCardProps) {
         name: location.name,
         lang,
         units,
+        v: "6",
       });
       const res = await fetch(`/api/summary?${params.toString()}`);
       if (!res.ok) throw new Error("Summary fetch failed");

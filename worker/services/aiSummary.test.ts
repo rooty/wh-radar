@@ -170,6 +170,84 @@ describe("aiSummary service", () => {
           tempC: 22.5,
           humidity: 48,
           pm25: 3,
+          tempMin24h: 17.5,
+          tempMax24h: 24.0,
+          stale: false,
+          tauronLatestDate: "2026-12-03",
+          tauronLatestKwh: 30.8,
+          tauronAvg7dKwh: 26.4,
+          tauronMonthKwh: 88.3,
+        },
+      },
+    );
+    expect(res.sections.homeEnergy).toContain("Спальня");
+    expect(res.sections.homeEnergy).toContain("18°..24°C");
+    expect(res.sections.homeEnergy).toContain("PM2.5");
+    expect(res.sections.homeEnergy).toContain("30.8 кВт·ч");
+    expect(res.sections.homeEnergy).toContain("26.4");
+
+    const aiPartial = await generateDailySummary(
+      SAMPLE_FORECAST,
+      "Rudniki",
+      "ru",
+      "metric",
+      baseEnv({
+        AI: {
+          async run() {
+            return {
+              response: JSON.stringify({
+                dayClothing: "Теплая одежда.",
+                weekGarden: "Заморозки.",
+                airAllergens: "Улица PM2.5 высокий.",
+                homeEnergy: "В спальне комфортно, окна лучше закрыть.",
+              }),
+            };
+          },
+        },
+      }),
+      {
+        homeContext: {
+          roomName: "Спальня",
+          tempC: 22.5,
+          humidity: 48,
+          pm25: 3,
+          stale: false,
+          tauronLatestDate: "2026-12-03",
+          tauronLatestKwh: 30.8,
+          tauronAvg7dKwh: 26.4,
+          tauronMonthKwh: 88.3,
+        },
+      },
+    );
+    expect(aiPartial.sections.homeEnergy).toContain("окна лучше закрыть");
+    expect(aiPartial.sections.homeEnergy).toContain("Tauron за 03.12: 30.8 кВт·ч");
+
+    // Галлюцинация "открыть окна" при высоком уличном PM2.5 заменяется на безопасный совет
+    const aiBadWindow = await generateDailySummary(
+      SAMPLE_FORECAST,
+      "Rudniki",
+      "ru",
+      "metric",
+      baseEnv({
+        AI: {
+          async run() {
+            return {
+              response: JSON.stringify({
+                dayClothing: "Теплая одежда.",
+                weekGarden: "Заморозки.",
+                airAllergens: "Пыль.",
+                homeEnergy: "Рекомендуется открыть окна для проветривания.",
+              }),
+            };
+          },
+        },
+      }),
+      {
+        homeContext: {
+          roomName: "Спальня",
+          tempC: 24,
+          humidity: 50,
+          pm25: 2,
           stale: false,
           tauronLatestDate: "2026-12-03",
           tauronLatestKwh: 30.8,
@@ -177,7 +255,7 @@ describe("aiSummary service", () => {
         },
       },
     );
-    expect(res.sections.homeEnergy).toContain("Спальня");
-    expect(res.sections.homeEnergy).toContain("30.8 кВт·ч");
+    expect(aiBadWindow.sections.homeEnergy).toContain("закрытыми");
+    expect(aiBadWindow.sections.homeEnergy).toContain("Tauron за 03.12: 30.8 кВт·ч");
   });
 });

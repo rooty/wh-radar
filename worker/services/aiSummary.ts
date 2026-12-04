@@ -1,4 +1,5 @@
 import type { Lang } from "../../shared/i18n";
+import { computeVentilationAdvice } from "../../shared/indoor";
 import { aqiLevel, formatPrecip, formatTemp, formatWind } from "../../shared/units";
 import type { ForecastData, Units } from "../../shared/weather";
 import { describeWmoCode, isPrecipCode } from "../../shared/wmo";
@@ -11,10 +12,16 @@ export interface HomeBriefingContext {
   tempC: number | null;
   humidity: number | null;
   pm25: number | null;
+  tempMin24h?: number | null;
+  tempMax24h?: number | null;
+  humidityMin24h?: number | null;
+  humidityMax24h?: number | null;
   stale: boolean;
   tauronLatestDate: string | null;
   tauronLatestKwh: number | null;
+  tauronAvg7dKwh?: number | null;
   tauronMonthKwh: number | null;
+  tauronMonthForecastKwh?: number | null;
 }
 
 export interface SummarySections {
@@ -255,8 +262,35 @@ export function buildDeterministicSections(
   };
 }
 
+function formatTauronTrendSentence(
+  homeContext: HomeBriefingContext,
+  lang: Lang,
+): string | null {
+  if (homeContext.tauronLatestKwh === null || !homeContext.tauronLatestDate) return null;
+  const dShort = `${homeContext.tauronLatestDate.slice(8, 10)}.${homeContext.tauronLatestDate.slice(5, 7)}`;
+  const unitLbl = lang === "ru" ? "кВт·ч" : lang === "uk" ? "кВт·год" : "kWh";
+  const dayStr = `${homeContext.tauronLatestKwh.toFixed(1)} ${unitLbl}`;
+  const trendStr =
+    homeContext.tauronAvg7dKwh !== null &&
+    homeContext.tauronAvg7dKwh !== undefined &&
+    homeContext.tauronAvg7dKwh > 0
+      ? ` (${lang === "ru" ? "ср. 7д" : lang === "uk" ? "сер. 7д" : lang === "pl" ? "śr. 7d" : "7d avg"} ${homeContext.tauronAvg7dKwh.toFixed(1)})`
+      : "";
+  const monStr =
+    homeContext.tauronMonthKwh !== null
+      ? `, ${lang === "ru" ? "месяц" : lang === "uk" ? "місяць" : lang === "pl" ? "miesiąc" : "month"} ${homeContext.tauronMonthKwh.toFixed(0)} ${unitLbl}`
+      : "";
+  return {
+    ru: `Tauron за ${dShort}: ${dayStr}${trendStr}${monStr}.`,
+    en: `Tauron (${dShort}): ${dayStr}${trendStr}${monStr}.`,
+    uk: `Tauron за ${dShort}: ${dayStr}${trendStr}${monStr}.`,
+    pl: `Tauron (${dShort}): ${dayStr}${trendStr}${monStr}.`,
+  }[lang];
+}
+
 function formatHomeEnergyFallback(
   homeContext: HomeBriefingContext | null | undefined,
+  outdoorPm25: number | null,
   lang: Lang,
   units: Units,
 ): string | undefined {
@@ -264,43 +298,46 @@ function formatHomeEnergyFallback(
   const parts: string[] = [];
   if (homeContext.tempC !== null && !homeContext.stale) {
     const tStr = formatTemp(homeContext.tempC, units);
+    const range24 =
+      homeContext.tempMin24h !== null &&
+      homeContext.tempMin24h !== undefined &&
+      homeContext.tempMax24h !== null &&
+      homeContext.tempMax24h !== undefined
+        ? ` (24h ${formatTemp(homeContext.tempMin24h, units, false)}..${formatTemp(homeContext.tempMax24h, units)})`
+        : "";
     const hStr = homeContext.humidity !== null ? `, ${Math.round(homeContext.humidity)}%` : "";
     const pmStr = homeContext.pm25 !== null ? `, PM2.5 ${homeContext.pm25} µg/m³` : "";
-    const dryNote =
-      homeContext.humidity !== null && homeContext.humidity < 35
+    const advice = computeVentilationAdvice(
+      { pm25: homeContext.pm25, humidity: homeContext.humidity, gasLevel: null },
+      outdoorPm25,
+    );
+    const adviceNote =
+      advice === "keep_closed"
         ? ({
-            ru: " — воздух суховат",
-            en: " — air feels dry",
-            uk: " — повітря сухувате",
-            pl: " — powietrze jest suche",
+            ru: " — окна держите закрытыми из-за уличного PM2.5",
+            en: " — keep windows closed due to outdoor PM2.5",
+            uk: " — тримайте вікна зачиненими через PM2.5 надворі",
+            pl: " — nie otwieraj okien przez PM2.5 na zewnątrz",
           })[lang]
-        : "";
+        : advice === "humidify"
+          ? ({
+              ru: " — воздух суховат",
+              en: " — air feels dry",
+              uk: " — повітря сухувате",
+              pl: " — powietrze jest suche",
+            })[lang]
+          : "";
     parts.push(
       ({
-        ru: `Дома (${homeContext.roomName}): ${tStr}${hStr}${pmStr}${dryNote}.`,
-        en: `Indoor (${homeContext.roomName}): ${tStr}${hStr}${pmStr}${dryNote}.`,
-        uk: `Вдома (${homeContext.roomName}): ${tStr}${hStr}${pmStr}${dryNote}.`,
-        pl: `W domu (${homeContext.roomName}): ${tStr}${hStr}${pmStr}${dryNote}.`,
+        ru: `Дома (${homeContext.roomName}): ${tStr}${range24}${hStr}${pmStr}${adviceNote}.`,
+        en: `Indoor (${homeContext.roomName}): ${tStr}${range24}${hStr}${pmStr}${adviceNote}.`,
+        uk: `Вдома (${homeContext.roomName}): ${tStr}${range24}${hStr}${pmStr}${adviceNote}.`,
+        pl: `W domu (${homeContext.roomName}): ${tStr}${range24}${hStr}${pmStr}${adviceNote}.`,
       })[lang],
     );
   }
-  if (homeContext.tauronLatestKwh !== null && homeContext.tauronLatestDate) {
-    const dShort = `${homeContext.tauronLatestDate.slice(8, 10)}.${homeContext.tauronLatestDate.slice(5, 7)}`;
-    const unitLbl = lang === "ru" ? "кВт·ч" : lang === "uk" ? "кВт·год" : "kWh";
-    const dayStr = `${homeContext.tauronLatestKwh.toFixed(1)} ${unitLbl}`;
-    const monStr =
-      homeContext.tauronMonthKwh !== null
-        ? `, ${lang === "ru" ? "месяц" : lang === "uk" ? "місяць" : lang === "pl" ? "miesiąc" : "month"} ${homeContext.tauronMonthKwh.toFixed(0)} ${unitLbl}`
-        : "";
-    parts.push(
-      ({
-        ru: `Tauron за ${dShort}: ${dayStr}${monStr}.`,
-        en: `Tauron (${dShort}): ${dayStr}${monStr}.`,
-        uk: `Tauron за ${dShort}: ${dayStr}${monStr}.`,
-        pl: `Tauron (${dShort}): ${dayStr}${monStr}.`,
-      })[lang],
-    );
-  }
+  const tauronLine = formatTauronTrendSentence(homeContext, lang);
+  if (tauronLine) parts.push(tauronLine);
   return parts.length > 0 ? parts.join(" ") : undefined;
 }
 
@@ -350,10 +387,24 @@ function buildPrompt(
           homeAndEnergy: {
             room: homeContext.roomName,
             indoorTemp: homeContext.tempC !== null ? formatTemp(homeContext.tempC, units) : null,
+            indoorRange24h:
+              homeContext.tempMin24h !== null &&
+              homeContext.tempMin24h !== undefined &&
+              homeContext.tempMax24h !== null &&
+              homeContext.tempMax24h !== undefined
+                ? `${formatTemp(homeContext.tempMin24h, units, false)}..${formatTemp(homeContext.tempMax24h, units)}`
+                : null,
             indoorHumidityPct: homeContext.humidity,
             indoorPm25: homeContext.pm25,
+            outdoorPm25: forecast.airQuality?.pm25 ?? null,
+            ventilationAdvice: computeVentilationAdvice(
+              { pm25: homeContext.pm25, humidity: homeContext.humidity, gasLevel: null },
+              forecast.airQuality?.pm25 ?? null,
+            ),
             tauronLastDayKwh: homeContext.tauronLatestKwh,
+            tauron7dAvgDailyKwh: homeContext.tauronAvg7dKwh ?? null,
             tauronMonthKwh: homeContext.tauronMonthKwh,
+            tauronMonthForecastKwh: homeContext.tauronMonthForecastKwh ?? null,
           },
         }
       : {}),
@@ -366,7 +417,7 @@ function buildPrompt(
   ];
   if (homeContext) {
     fields.push(
-      `4. "homeEnergy": 1 concise sentence summarizing indoor climate comfort and recent electricity consumption from facts.homeAndEnergy.`,
+      `4. "homeEnergy": 1-2 concise sentences summarizing bedroom 24h range, humidity, ventilation (MUST strictly obey facts.homeAndEnergy.ventilationAdvice — if "keep_closed", explicitly advise NOT to open windows), and Tauron consumption vs 7d average.`,
     );
   }
 
@@ -396,7 +447,12 @@ function extractAiText(raw: unknown): string | undefined {
   return undefined;
 }
 
-function parseSections(rawText: string, fallback: SummarySections): SummarySections | null {
+function parseSections(
+  rawText: string,
+  fallback: SummarySections,
+  tauronAppend: string | null = null,
+  adviceKind: ReturnType<typeof computeVentilationAdvice> | null = null,
+): SummarySections | null {
   const cleaned = rawText
     .replace(/^```(?:json)?\s*/i, "")
     .replace(/\s*```$/i, "")
@@ -411,10 +467,26 @@ function parseSections(rawText: string, fallback: SummarySections): SummarySecti
     const dayClothing = typeof parsed.dayClothing === "string" && parsed.dayClothing.trim() ? parsed.dayClothing.trim() : null;
     const weekGarden = typeof parsed.weekGarden === "string" && parsed.weekGarden.trim() ? parsed.weekGarden.trim() : null;
     const airAllergens = typeof parsed.airAllergens === "string" && parsed.airAllergens.trim() ? parsed.airAllergens.trim() : null;
-    const homeEnergy =
+    let homeEnergy =
       typeof parsed.homeEnergy === "string" && parsed.homeEnergy.trim()
         ? parsed.homeEnergy.trim()
         : fallback.homeEnergy;
+    // Защита от галлюцинации 8B-модели ("открыть окна" при высоком уличном PM2.5)
+    if (
+      homeEnergy &&
+      adviceKind === "keep_closed" &&
+      /(?:открыт|проветри|відкри|провітр|open\s+the?\s*window|air\s+out|otw[oó]rz|wietrz)/i.test(
+        homeEnergy,
+      ) &&
+      !/(?:не\s+откры|не\s+проветри|не\s+відкри|don['’]t\s+open|keep.*closed|nie\s+otwier|не\s+варто)/i.test(
+        homeEnergy,
+      )
+    ) {
+      homeEnergy = fallback.homeEnergy;
+    }
+    if (homeEnergy && tauronAppend && !/tauron|квт|kwh/i.test(homeEnergy)) {
+      homeEnergy = `${homeEnergy.replace(/[.\s]+$/, "")}. ${tauronAppend}`;
+    }
 
     if (!dayClothing && !weekGarden && !airAllergens) return null;
 
@@ -447,13 +519,25 @@ export async function generateDailySummary(
   const hourBucket = forecast.current.time.slice(0, 13);
   const providerTag = env.AI ? `cf:${env.AI_MODEL || "fast"}` : env.AI_API_BASE_URL ? "oai" : "tpl";
   const homeTag = homeContext ? `:${Math.round(homeContext.tempC ?? 0)}:${Math.round(homeContext.tauronLatestKwh ?? 0)}` : "";
-  const cacheKey = `https://cache.wh-radar.internal/v4/summary?lat=${rLat}&lon=${rLon}&lang=${lang}&u=${units}&h=${encodeURIComponent(hourBucket)}&p=${encodeURIComponent(providerTag + homeTag)}`;
+  const cacheKey = `https://cache.wh-radar.internal/v7/summary?lat=${rLat}&lon=${rLon}&lang=${lang}&u=${units}&h=${encodeURIComponent(hourBucket)}&p=${encodeURIComponent(providerTag + homeTag)}`;
 
   const cached = await readJsonCache<DailySummaryResult>(cache, cacheKey);
   if (cached) return cached;
 
   const baseFallback = buildDeterministicSections(forecast, lang, units);
-  const homeFallback = formatHomeEnergyFallback(homeContext, lang, units);
+  const tauronLine = homeContext ? formatTauronTrendSentence(homeContext, lang) : null;
+  const adviceKind = homeContext
+    ? computeVentilationAdvice(
+        { pm25: homeContext.pm25, humidity: homeContext.humidity, gasLevel: null },
+        forecast.airQuality?.pm25 ?? null,
+      )
+    : null;
+  const homeFallback = formatHomeEnergyFallback(
+    homeContext,
+    forecast.airQuality?.pm25 ?? null,
+    lang,
+    units,
+  );
   const fallbackSections: SummarySections = {
     ...baseFallback,
     ...(homeFallback ? { homeEnergy: homeFallback } : {}),
@@ -473,11 +557,11 @@ export async function generateDailySummary(
           },
           { role: "user", content: prompt },
         ],
-        max_tokens: 340,
+        max_tokens: 420,
         temperature: 0.25,
       });
       const text = extractAiText(aiRes);
-      const parsed = text ? parseSections(text, fallbackSections) : null;
+      const parsed = text ? parseSections(text, fallbackSections, tauronLine, adviceKind) : null;
       if (parsed) {
         result = {
           summary: parsed.dayClothing,
@@ -514,7 +598,7 @@ export async function generateDailySummary(
       if (res.ok) {
         const body = (await res.json()) as unknown;
         const text = extractAiText(body);
-        const parsed = text ? parseSections(text, fallbackSections) : null;
+        const parsed = text ? parseSections(text, fallbackSections, tauronLine, adviceKind) : null;
         if (parsed) {
           result = {
             summary: parsed.dayClothing,
