@@ -161,6 +161,23 @@ export function formatBotIndoorLine(
   return `${INDOOR_TITLE[lang](indoor.roomName)} ${parts.join(" · ")}`;
 }
 
+const ENERGY_UNIT: Record<Lang, string> = {
+  ru: "кВт·ч",
+  en: "kWh",
+  uk: "кВт·год",
+  pl: "kWh",
+};
+
+export function formatBotTauronLine(
+  day: { date: string; consumed: number; produced: number },
+  lang: Lang,
+): string {
+  const [, m, d] = day.date.split("-");
+  const shortDate = d && m ? `${d}.${m}` : day.date;
+  const prod = day.produced > 0 ? ` (+${day.produced.toFixed(1)})` : "";
+  return `⚡ <b>Tauron (${shortDate}):</b> ${day.consumed.toFixed(1)} ${ENERGY_UNIT[lang]}${prod}`;
+}
+
 export function formatBotNow(
   city: string,
   forecast: ForecastData,

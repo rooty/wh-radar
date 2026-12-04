@@ -11,6 +11,7 @@ import { EnvironmentAndGarden } from "./components/EnvironmentAndGarden";
 import { HourlyForecast } from "./components/HourlyForecast";
 import { IndoorAirCard } from "./components/IndoorAirCard";
 import { NowcastStrip } from "./components/NowcastStrip";
+import { TauronEnergyCard } from "./components/TauronEnergyCard";
 import { TopBar } from "./components/TopBar";
 import { usePreferences } from "./hooks/usePreferences";
 import { useForecastQuery } from "./hooks/useWeatherQueries";
@@ -220,6 +221,7 @@ export default function App() {
                     outdoorTemp={forecastQuery.data.current.temperature}
                     outdoorPm25={forecastQuery.data.airQuality?.pm25 ?? null}
                   />
+                  <TauronEnergyCard />
                   <EnvironmentAndGarden
                     airQuality={forecastQuery.data.airQuality}
                     garden={forecastQuery.data.garden}

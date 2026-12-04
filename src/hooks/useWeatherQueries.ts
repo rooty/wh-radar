@@ -2,8 +2,23 @@ import { useQuery } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
 import type { Lang } from "../../shared/i18n";
 import type { IndoorApiResponse } from "../../shared/indoor";
+import type { TauronSummaryDTO } from "../../shared/tauron";
 import type { ForecastData, GeoLocationResult } from "../../shared/weather";
 import type { SavedLocation } from "../types/preferences";
+
+export function useEnergyQuery() {
+  return useQuery<TauronSummaryDTO>({
+    queryKey: ["energy"],
+    staleTime: 5 * 60 * 1000,
+    queryFn: async () => {
+      const res = await fetch("/api/energy");
+      if (!res.ok) {
+        throw new Error(`Energy error: ${res.status}`);
+      }
+      return (await res.json()) as TauronSummaryDTO;
+    },
+  });
+}
 
 export function useIndoorQuery() {
   return useQuery<IndoorApiResponse>({

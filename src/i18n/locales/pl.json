@@ -198,5 +198,16 @@
       "comfort": "komfortowo",
       "humid": "wilgotno"
     }
+  },
+  "energy": {
+    "title": "Energia elektryczna",
+    "kwh": "kWh",
+    "day": "dzień",
+    "lastDay": "Dzień ({{date}})",
+    "last7": "Ostatnie 7 dni",
+    "month": "Miesiąc ({{month}})",
+    "prevMonth": "poprz. {{val}}",
+    "dailyChart": "Zużycie dzienne (14 dni)",
+    "hourlyChart": "Profil godzinowy ({{date}})"
   }
 }

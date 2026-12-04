@@ -1,5 +1,5 @@
 import { DEFAULT_ALERT_THRESHOLDS, type AlertType } from "../../shared/alerts";
-import { escapeHtml, formatBotIndoorLine } from "../../shared/botI18n";
+import { escapeHtml, formatBotIndoorLine, formatBotTauronLine } from "../../shared/botI18n";
 import type { Lang } from "../../shared/i18n";
 import { formatPrecip, formatTemp, formatWind } from "../../shared/units";
 import type { ForecastData, Units } from "../../shared/weather";
@@ -8,6 +8,7 @@ import type { Env } from "../env";
 import { generateDailySummary } from "./aiSummary";
 import { markTelegramBlocked } from "./db";
 import { getFreshIndoorForBot } from "./indoor";
+import { getRecentTauronDayForBot } from "./tauron";
 import { sendTelegramMessage } from "./telegram";
 import { fetchForecast, roundCoord } from "./weather";
 
@@ -445,9 +446,12 @@ export async function runScheduledAlerts(
   const hasDailySummary = Array.from(grouped.values()).some((g) =>
     g.items.some((item) => item.type === "daily_summary"),
   );
-  const freshIndoor = hasDailySummary
-    ? await getFreshIndoorForBot(env.DB, Math.floor(nowMs / 1000))
-    : null;
+  const [freshIndoor, recentTauron] = hasDailySummary
+    ? await Promise.all([
+        getFreshIndoorForBot(env.DB, Math.floor(nowMs / 1000)),
+        getRecentTauronDayForBot(env.DB),
+      ])
+    : [null, null];
 
   let sent = 0;
   for (const group of grouped.values()) {
@@ -470,6 +474,9 @@ export async function runScheduledAlerts(
         ];
         if (freshIndoor) {
           parts.push(formatBotIndoorLine(freshIndoor, group.lang, group.units));
+        }
+        if (recentTauron) {
+          parts.push(formatBotTauronLine(recentTauron, group.lang));
         }
         return parts.join("\n");
       }),

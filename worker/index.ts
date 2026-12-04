@@ -2,6 +2,7 @@ import { Hono } from "hono";
 import type { Env } from "./env";
 import { createAlertRoutes } from "./routes/alerts";
 import { createIndoorRoutes } from "./routes/indoor";
+import { createTauronRoutes } from "./routes/tauron";
 import { createTelegramRoutes } from "./routes/telegram";
 import { createUserRoutes } from "./routes/user";
 import { createWeatherRoutes, type WeatherRouteDeps } from "./routes/weather";
@@ -47,12 +48,12 @@ export function createApp(deps: AppDeps = {}) {
     app.use("/reverse-geocode", readLimiter);
     app.use("/radar", readLimiter);
     app.use("/summary", readLimiter);
-    app.use("/indoor", async (c, next) => {
-      if (c.req.method === "GET") {
-        return readLimiter(c, next);
-      }
-      await next();
-    });
+    const readGetOnly = async (
+      c: Parameters<typeof readLimiter>[0],
+      next: Parameters<typeof readLimiter>[1],
+    ) => (c.req.method === "GET" ? readLimiter(c, next) : next());
+    app.use("/indoor", readGetOnly);
+    app.use("/energy", readGetOnly);
 
     app.use("/locations/*", writeLimiter);
     app.use("/alerts/*", writeLimiter);
@@ -76,6 +77,7 @@ export function createApp(deps: AppDeps = {}) {
   app.route("/", createTelegramRoutes(deps.telegram));
   app.route("/", createAlertRoutes(deps.telegram));
   app.route("/", createIndoorRoutes());
+  app.route("/", createTauronRoutes());
 
   app.notFound((c) => c.json({ error: "not_found" }, 404));
 

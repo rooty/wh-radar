@@ -1,0 +1,76 @@
+import { describe, expect, it } from "vitest";
+import { createApp } from "../index";
+import { createTestD1 } from "../test/mockD1";
+import type { Env } from "../env";
+
+function makeEnv(db: D1Database): Env {
+  return {
+    DB: db,
+    TELEGRAM_BOT_USERNAME: "wh_radar_bot",
+    CRON_SECRET: "test-cron-secret",
+    SESSION_SECRET: "test-session-secret",
+  } as Env;
+}
+
+describe("energy routes (Tauron)", () => {
+  it("requires auth on POST /api/energy and computes daily, 7d, and monthly aggregates", async () => {
+    const db = createTestD1();
+    const app = createApp({ rateLimit: { disabled: true } });
+    const env = makeEnv(db);
+
+    const rows = [
+      { ts: "2026-11-30T10:00:00", consumed: 2.5, produced: 0 },
+      { ts: "2026-12-01T00:00:00", consumed: 0.6, produced: 0 },
+      { ts: "2026-12-01T01:00:00", consumed: 0.9, produced: 0 },
+    ];
+
+    const unauth = await app.request(
+      "/api/energy",
+      {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ rows }),
+      },
+      env,
+    );
+    expect(unauth.status).toBe(401);
+
+    const postRes = await app.request(
+      "/api/energy",
+      {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          "X-Cron-Secret": "test-cron-secret",
+        },
+        body: JSON.stringify({ site: "default", rows }),
+      },
+      env,
+    );
+    expect(postRes.status).toBe(200);
+    expect(await postRes.json()).toEqual({ ok: true, site: "default", upserted: 3 });
+
+    const getRes = await app.request("/api/energy", undefined, env);
+    expect(getRes.status).toBe(200);
+    const summary = (await getRes.json()) as {
+      latestDate: string;
+      latestDayConsumed: number;
+      last7DaysConsumed: number;
+      currentMonthConsumed: number;
+      prevMonthConsumed: number;
+      totalRows: number;
+      latestDayHours: Array<{ hour: string; consumed: number }>;
+    };
+
+    expect(summary.latestDate).toBe("2026-12-01");
+    expect(summary.latestDayConsumed).toBe(1.5);
+    expect(summary.last7DaysConsumed).toBe(4);
+    expect(summary.currentMonthConsumed).toBe(1.5);
+    expect(summary.prevMonthConsumed).toBe(2.5);
+    expect(summary.totalRows).toBe(3);
+    expect(summary.latestDayHours).toEqual([
+      { hour: "00:00", consumed: 0.6, produced: 0 },
+      { hour: "01:00", consumed: 0.9, produced: 0 },
+    ]);
+  });
+});

@@ -198,5 +198,16 @@
       "comfort": "comfortable",
       "humid": "humid"
     }
+  },
+  "energy": {
+    "title": "Electricity",
+    "kwh": "kWh",
+    "day": "day",
+    "lastDay": "Day ({{date}})",
+    "last7": "Last 7 days",
+    "month": "Month ({{month}})",
+    "prevMonth": "prev {{val}}",
+    "dailyChart": "Daily usage (14 days)",
+    "hourlyChart": "Hourly profile ({{date}})"
   }
 }

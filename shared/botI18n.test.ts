@@ -1,6 +1,13 @@
 import { describe, expect, it } from "vitest";
 import { BOT_COMMANDS } from "./botCommands";
-import { BOT_COPY, escapeHtml, formatBotNow, formatBotToday, formatBotWeek } from "./botI18n";
+import {
+  BOT_COPY,
+  escapeHtml,
+  formatBotNow,
+  formatBotTauronLine,
+  formatBotToday,
+  formatBotWeek,
+} from "./botI18n";
 import type { ForecastData } from "./weather";
 
 const SAMPLE_FORECAST: ForecastData = {
@@ -109,5 +116,11 @@ describe("botI18n formatters", () => {
     expect(out).toContain("19°C");
     expect(out).toContain("64%");
     expect(out).toContain("PM2.5 2 µg/m³");
+  });
+
+  it("formats Tauron daily energy summary line", () => {
+    expect(formatBotTauronLine({ date: "2026-12-01", consumed: 14.23, produced: 0 }, "ru")).toBe(
+      "⚡ <b>Tauron (01.12):</b> 14.2 кВт·ч",
+    );
   });
 });
