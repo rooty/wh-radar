@@ -7,6 +7,8 @@ export interface BarDatum {
   value: number;
   overlayValue?: number | null;
   barValueLabel?: string;
+  barDeltaLabel?: string;
+  barDeltaClass?: string;
   detailText: string;
 }
 
@@ -59,6 +61,7 @@ interface BarChartWithAxesProps {
   minZero?: boolean;
   chartStyle?: "bars" | "lines";
   showOverlay?: boolean;
+  overlayDashed?: boolean;
 }
 
 export function BarChartWithAxes({
@@ -70,6 +73,7 @@ export function BarChartWithAxes({
   minZero = true,
   chartStyle = "bars",
   showOverlay = true,
+  overlayDashed = false,
 }: BarChartWithAxesProps) {
   const [activeKey, setActiveKey] = useState<string | null>(null);
   const gradientId = useId();
@@ -186,6 +190,7 @@ export function BarChartWithAxes({
                     fill="none"
                     stroke="#38bdf8"
                     strokeWidth="2"
+                    strokeDasharray={overlayDashed ? "4 3" : undefined}
                     strokeLinejoin="round"
                     strokeLinecap="round"
                     vectorEffect="non-scaling-stroke"
@@ -278,6 +283,23 @@ export function BarChartWithAxes({
             ))}
           </div>
         </div>
+
+        {bars.some((b) => b.barDeltaLabel) && (
+          <div className="mt-1 hidden items-center pl-10 sm:flex">
+            <div className="flex flex-1 gap-0.5 sm:gap-1">
+              {bars.map((bar) => (
+                <span
+                  key={`${bar.key}-delta`}
+                  className={`flex-1 text-center text-[9px] font-semibold leading-none tabular-nums ${
+                    bar.barDeltaClass ?? "text-[var(--ink-muted)]"
+                  }`}
+                >
+                  {bar.barDeltaLabel ?? ""}
+                </span>
+              ))}
+            </div>
+          </div>
+        )}
       </div>
     </div>
   );

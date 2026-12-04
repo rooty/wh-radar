@@ -40,6 +40,7 @@ export interface TauronHourlyPoint {
   hour: string; // HH:00
   consumed: number;
   produced: number;
+  prevYearConsumed?: number | null;
 }
 
 export interface TauronDailyPoint {
@@ -47,12 +48,14 @@ export interface TauronDailyPoint {
   consumed: number;
   produced: number;
   avgTempC?: number | null;
+  prevYearConsumed?: number | null;
 }
 
 export interface TauronMonthlyPoint {
   ym: string; // YYYY-MM
   consumed: number;
   produced: number;
+  prevYearConsumed?: number | null;
 }
 
 export interface TauronBillingCycle {

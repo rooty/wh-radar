@@ -31,6 +31,7 @@ interface MonthRow {
   ym: string;
   consumed: number | null;
   produced: number | null;
+  day_cnt?: number;
 }
 
 function roundKwh(val: number | null | undefined): number {
@@ -206,9 +207,12 @@ export async function getTauronSummary(
   const prevYearYm = `${Number(currentYm.slice(0, 4)) - 1}-${currentYm.slice(5, 7)}`;
   const prevYearFrom = `${prevYearYm}-01`;
   const prevYearTo = `${prevYearYm}-${latestDate.slice(8, 10)}`;
+  const prevYearLatestDate = `${Number(latestDate.slice(0, 4)) - 1}${latestDate.slice(4)}`;
+  const prevDailyDates = dailyDesc.map((d) => `${Number(d.day.slice(0, 4)) - 1}${d.day.slice(4)}`);
+  const dailyPlaceholders = prevDailyDates.map(() => "?").join(", ");
   const cycle = computeBillingCycleDates(latestDate);
 
-  const [hoursRes, monthsRes, yoyRow, cycleRow] = await Promise.all([
+  const [hoursRes, prevHoursRes, prevDailyRes, monthsRes, yoyRow, cycleRow] = await Promise.all([
     db
       .prepare(
         `SELECT substr(ts, 12, 5) as hh,
@@ -222,14 +226,38 @@ export async function getTauronSummary(
       .all<HourRow>(),
     db
       .prepare(
+        `SELECT substr(ts, 12, 5) as hh,
+                COALESCE(consumed, 0) as consumed,
+                COALESCE(produced, 0) as produced
+         FROM tauron_readings
+         WHERE site = ? AND substr(ts, 1, 10) = ?`,
+      )
+      .bind(site, prevYearLatestDate)
+      .all<HourRow>(),
+    prevDailyDates.length > 0
+      ? db
+          .prepare(
+            `SELECT substr(ts, 1, 10) as day,
+                    SUM(COALESCE(consumed, 0)) as consumed,
+                    SUM(COALESCE(produced, 0)) as produced
+             FROM tauron_readings
+             WHERE site = ? AND substr(ts, 1, 10) IN (${dailyPlaceholders})
+             GROUP BY day`,
+          )
+          .bind(site, ...prevDailyDates)
+          .all<DailyRow>()
+      : Promise.resolve({ results: [] as DailyRow[] }),
+    db
+      .prepare(
         `SELECT substr(ts, 1, 7) as ym,
                 SUM(COALESCE(consumed, 0)) as consumed,
-                SUM(COALESCE(produced, 0)) as produced
+                SUM(COALESCE(produced, 0)) as produced,
+                COUNT(DISTINCT substr(ts, 1, 10)) as day_cnt
          FROM tauron_readings
          WHERE site = ?
          GROUP BY ym
          ORDER BY ym DESC
-         LIMIT 13`,
+         LIMIT 26`,
       )
       .bind(site)
       .all<MonthRow>(),
@@ -308,15 +336,30 @@ export async function getTauronSummary(
     daysTotal: cycle.daysTotal,
   };
 
+  const prevHourMap = new Map<string, number>();
+  for (const h of prevHoursRes.results ?? []) {
+    prevHourMap.set(h.hh, roundKwh(h.consumed));
+  }
+
+  const prevDailyMap = new Map<string, number>();
+  for (const pd of prevDailyRes.results ?? []) {
+    prevDailyMap.set(pd.day, roundKwh(pd.consumed));
+  }
+
   const dailySeries = dailyDesc
     .slice()
     .reverse()
-    .map((d) => ({
-      date: d.day,
-      consumed: roundKwh(d.consumed),
-      produced: roundKwh(d.produced),
-      ...(dailyTemps?.has(d.day) ? { avgTempC: dailyTemps.get(d.day) ?? null } : {}),
-    }));
+    .map((d) => {
+      const prevDate = `${Number(d.day.slice(0, 4)) - 1}${d.day.slice(4)}`;
+      const prevConsumed = prevDailyMap.get(prevDate);
+      return {
+        date: d.day,
+        consumed: roundKwh(d.consumed),
+        produced: roundKwh(d.produced),
+        ...(dailyTemps?.has(d.day) ? { avgTempC: dailyTemps.get(d.day) ?? null } : {}),
+        ...(prevConsumed !== undefined ? { prevYearConsumed: prevConsumed } : {}),
+      };
+    });
 
   return {
     site,
@@ -327,6 +370,7 @@ export async function getTauronSummary(
       hour: h.hh,
       consumed: roundKwh(h.consumed),
       produced: roundKwh(h.produced),
+      ...(prevHourMap.has(h.hh) ? { prevYearConsumed: prevHourMap.get(h.hh) ?? null } : {}),
     })),
     last7DaysConsumed,
     last7DaysProduced,
@@ -338,13 +382,26 @@ export async function getTauronSummary(
     tempCorrelation: computeTempCorrelation(dailySeries),
     dailySeries,
     monthlySeries: monthsDesc
-      .slice()
+      .slice(0, 13)
       .reverse()
-      .map((m) => ({
-        ym: m.ym,
-        consumed: roundKwh(m.consumed),
-        produced: roundKwh(m.produced),
-      })),
+      .map((m) => {
+        let prevYearConsumed: number | null = null;
+        if (m.ym === currentYm && prevYearSameDays !== null) {
+          prevYearConsumed = prevYearSameDays;
+        } else {
+          const prevYmKey = `${Number(m.ym.slice(0, 4)) - 1}${m.ym.slice(4)}`;
+          const prevM = monthMap.get(prevYmKey);
+          if (prevM && (prevM.day_cnt ?? 0) >= 25) {
+            prevYearConsumed = roundKwh(prevM.consumed);
+          }
+        }
+        return {
+          ym: m.ym,
+          consumed: roundKwh(m.consumed),
+          produced: roundKwh(m.produced),
+          ...(prevYearConsumed !== null ? { prevYearConsumed } : {}),
+        };
+      }),
     currentMonthConsumed,
     currentMonthProduced: roundKwh(monthMap.get(currentYm)?.produced),
     prevMonthConsumed: roundKwh(monthMap.get(prevYm)?.consumed),

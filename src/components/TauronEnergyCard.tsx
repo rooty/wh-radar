@@ -47,10 +47,48 @@ function parsePositiveNum(raw: string, max: number): number | null {
 
 type EnergyChartMode = "daily" | "monthly";
 
+function formatDeltaStats(cur: number, prev: number | null | undefined) {
+  if (typeof prev !== "number" || !Number.isFinite(prev) || prev <= 0) return null;
+  const diff = Math.round((cur - prev) * 10) / 10;
+  const pct = Math.round(((cur - prev) / prev) * 100);
+  return {
+    diffStr: diff > 0 ? `+${diff.toFixed(1)}` : diff.toFixed(1),
+    pctStr: pct > 0 ? `+${pct}%` : `${pct}%`,
+    isMore: diff > 0,
+    isLess: diff < 0,
+  };
+}
+
+function summarizeYoYSeries(
+  items: Array<{ consumed: number; prevYearConsumed?: number | null }>,
+) {
+  let curSum = 0;
+  let prevSum = 0;
+  let count = 0;
+  for (const item of items) {
+    if (typeof item.prevYearConsumed === "number" && item.prevYearConsumed > 0) {
+      curSum += item.consumed;
+      prevSum += item.prevYearConsumed;
+      count += 1;
+    }
+  }
+  if (count === 0 || prevSum <= 0) return null;
+  const diff = Math.round((curSum - prevSum) * 10) / 10;
+  const pct = Math.round(((curSum - prevSum) / prevSum) * 100);
+  return {
+    count,
+    diffStr: diff > 0 ? `+${diff.toFixed(1)}` : diff.toFixed(1),
+    pctStr: pct > 0 ? `+${pct}%` : `${pct}%`,
+    isMore: diff > 0,
+    isLess: diff < 0,
+  };
+}
+
 export function TauronEnergyCard({ lat, lon, units = "metric" }: TauronEnergyCardProps) {
   const { t } = useTranslation();
   const energyQuery = useEnergyQuery(lat, lon);
   const [chartMode, setChartMode] = useState<EnergyChartMode>("daily");
+  const [showPrevYear, setShowPrevYear] = useState<boolean>(true);
   const [varInput, setVarInput] = useState<string>(() =>
     loadStoredNum(VAR_RATE_STORAGE_KEY, TAURON_G11_VAR_PLN.toFixed(4)),
   );
@@ -135,6 +173,9 @@ export function TauronEnergyCard({ lat, lon, units = "metric" }: TauronEnergyCar
   const unit = t("energy.kwh");
   const tempUnit = units === "imperial" ? "°F" : "°C";
 
+  const latestYearNum = Number(data.latestDate.slice(0, 4));
+  const prevYearLabel = Number.isFinite(latestYearNum) ? String(latestYearNum - 1) : "prev";
+
   const dailyBars: BarDatum[] = data.dailySeries.map((day, idx) => {
     const shortDate = formatShortDate(day.date);
     const est = canPrice
@@ -144,15 +185,37 @@ export function TauronEnergyCard({ lat, lon, units = "metric" }: TauronEnergyCar
       day.avgTempC !== null && day.avgTempC !== undefined
         ? Math.round(convertTemp(day.avgTempC, units) * 10) / 10
         : null;
+    const delta = formatDeltaStats(day.consumed, day.prevYearConsumed);
+    const prevYr = String((Number(day.date.slice(0, 4)) || latestYearNum) - 1);
     return {
       key: day.date,
       xLabel: shortDate.slice(0, 2),
       showXLabel: idx % 2 === 0 || idx === data.dailySeries.length - 1,
       value: day.consumed,
+      overlayValue: day.prevYearConsumed ?? null,
       barValueLabel: String(Math.round(day.consumed)),
+      ...(delta
+        ? {
+            barDeltaLabel: delta.pctStr,
+            barDeltaClass: delta.isMore
+              ? "text-amber-500"
+              : delta.isLess
+                ? "text-emerald-500"
+                : "text-[var(--ink-muted)]",
+          }
+        : {}),
       detailText: `${shortDate}: ${day.consumed.toFixed(2)} ${unit}${
         est !== null ? ` (~${est.toFixed(1)} zł)` : ""
-      }${tempVal !== null ? ` · 🌡 ${tempVal}${tempUnit}` : ""}`,
+      }${tempVal !== null ? ` · 🌡 ${tempVal}${tempUnit}` : ""}${
+        delta
+          ? ` · ${t("energy.yoyDeltaPoint", {
+              year: prevYr,
+              diff: delta.diffStr,
+              unit,
+              pct: delta.pctStr,
+            })}`
+          : ""
+      }`,
     };
   });
 
@@ -164,29 +227,67 @@ export function TauronEnergyCard({ lat, lon, units = "metric" }: TauronEnergyCar
         ? estimateTauronCostPln(m.consumed, monthDaysElapsed, monthDaysTotal, varRate, fixedMonthly)
         : estimateTauronCostPln(m.consumed, 1, 1, varRate, fixedMonthly)
       : null;
+    const delta = formatDeltaStats(m.consumed, m.prevYearConsumed);
+    const prevYr = String((Number(m.ym.slice(0, 4)) || latestYearNum) - 1);
     return {
       key: m.ym,
       xLabel: m.ym.slice(5, 7),
       showXLabel: idx % 2 === 0 || idx === arr.length - 1,
       value: m.consumed,
+      overlayValue: m.prevYearConsumed ?? null,
       barValueLabel: String(Math.round(m.consumed)),
+      ...(delta
+        ? {
+            barDeltaLabel: delta.pctStr,
+            barDeltaClass: delta.isMore
+              ? "text-amber-500"
+              : delta.isLess
+                ? "text-emerald-500"
+                : "text-[var(--ink-muted)]",
+          }
+        : {}),
       detailText: `${label}: ${m.consumed.toFixed(1)} ${unit}${
         est !== null ? ` (~${Math.round(est)} zł)` : ""
+      }${
+        delta
+          ? ` · ${t("energy.yoyDeltaPoint", {
+              year: prevYr,
+              diff: delta.diffStr,
+              unit,
+              pct: delta.pctStr,
+            })}`
+          : ""
       }`,
     };
   });
 
   const hourlyBars: BarDatum[] = data.latestDayHours.map((pt, idx) => {
     const hourNum = Number(pt.hour.slice(0, 2));
+    const delta = formatDeltaStats(pt.consumed, pt.prevYearConsumed);
     return {
       key: pt.hour,
       xLabel: pt.hour.slice(0, 2),
       showXLabel:
         (Number.isFinite(hourNum) && hourNum % 3 === 0) || idx === data.latestDayHours.length - 1,
       value: pt.consumed,
-      detailText: `${pt.hour}: ${pt.consumed.toFixed(2)} ${unit}`,
+      overlayValue: pt.prevYearConsumed ?? null,
+      detailText: `${pt.hour}: ${pt.consumed.toFixed(2)} ${unit}${
+        delta
+          ? ` · ${t("energy.yoyDeltaPoint", {
+              year: prevYearLabel,
+              diff: delta.diffStr,
+              unit,
+              pct: delta.pctStr,
+            })}`
+          : ""
+      }`,
     };
   });
+
+  const dailyYoY = summarizeYoYSeries(data.dailySeries);
+  const monthlyYoY = summarizeYoYSeries(data.monthlySeries ?? []);
+  const hourlyYoY = summarizeYoYSeries(data.latestDayHours);
+  const activeChartYoY = chartMode === "daily" ? dailyYoY : monthlyYoY;
 
   return (
     <section className="rounded-3xl border border-[var(--border)] bg-[var(--surface)] p-5 shadow-xs sm:p-6">
@@ -381,32 +482,76 @@ export function TauronEnergyCard({ lat, lon, units = "metric" }: TauronEnergyCar
 
       {(dailyBars.length > 1 || monthlyBars.length > 1) && (
         <div className="mt-4">
-          {monthlyBars.length > 1 && (
-            <div className="mb-2 inline-flex rounded-xl border border-[var(--border)] bg-[var(--surface-muted)] p-0.5 text-xs">
-              <button
-                type="button"
-                onClick={() => setChartMode("daily")}
-                className={`rounded-lg px-2.5 py-1 font-medium transition-colors ${
-                  chartMode === "daily"
-                    ? "bg-[var(--surface)] text-[var(--ink)] shadow-2xs"
-                    : "text-[var(--ink-muted)] hover:text-[var(--ink)]"
-                }`}
-              >
-                {t("energy.tab14d")}
-              </button>
-              <button
-                type="button"
-                onClick={() => setChartMode("monthly")}
-                className={`rounded-lg px-2.5 py-1 font-medium transition-colors ${
-                  chartMode === "monthly"
-                    ? "bg-[var(--surface)] text-[var(--ink)] shadow-2xs"
-                    : "text-[var(--ink-muted)] hover:text-[var(--ink)]"
-                }`}
-              >
-                {t("energy.tab12m")}
-              </button>
-            </div>
-          )}
+          <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
+            {monthlyBars.length > 1 ? (
+              <div className="inline-flex rounded-xl border border-[var(--border)] bg-[var(--surface-muted)] p-0.5 text-xs">
+                <button
+                  type="button"
+                  onClick={() => setChartMode("daily")}
+                  className={`rounded-lg px-2.5 py-1 font-medium transition-colors ${
+                    chartMode === "daily"
+                      ? "bg-[var(--surface)] text-[var(--ink)] shadow-2xs"
+                      : "text-[var(--ink-muted)] hover:text-[var(--ink)]"
+                  }`}
+                >
+                  {t("energy.tab14d")}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setChartMode("monthly")}
+                  className={`rounded-lg px-2.5 py-1 font-medium transition-colors ${
+                    chartMode === "monthly"
+                      ? "bg-[var(--surface)] text-[var(--ink)] shadow-2xs"
+                      : "text-[var(--ink-muted)] hover:text-[var(--ink)]"
+                  }`}
+                >
+                  {t("energy.tab12m")}
+                </button>
+              </div>
+            ) : (
+              <span />
+            )}
+
+            {activeChartYoY && (
+              <div className="flex flex-wrap items-center gap-1.5 text-xs">
+                <span
+                  className={`inline-flex items-center gap-1 rounded-lg px-2 py-0.5 font-medium tabular-nums ${
+                    activeChartYoY.isMore
+                      ? "bg-amber-500/12 text-amber-600 dark:text-amber-300"
+                      : activeChartYoY.isLess
+                        ? "bg-emerald-500/12 text-emerald-600 dark:text-emerald-300"
+                        : "bg-[var(--surface-muted)] text-[var(--ink-muted)]"
+                  }`}
+                >
+                  {activeChartYoY.isMore ? (
+                    <TrendingUp className="h-3 w-3" aria-hidden="true" />
+                  ) : activeChartYoY.isLess ? (
+                    <TrendingDown className="h-3 w-3" aria-hidden="true" />
+                  ) : null}
+                  {t("energy.yoyPeriod", { year: prevYearLabel })}: {activeChartYoY.diffStr} {unit} (
+                  {activeChartYoY.pctStr}
+                  {activeChartYoY.isMore
+                    ? ` · ${t("energy.yoyMore")}`
+                    : activeChartYoY.isLess
+                      ? ` · ${t("energy.yoyLess")}`
+                      : ""}
+                  )
+                </span>
+                <button
+                  type="button"
+                  onClick={() => setShowPrevYear((v) => !v)}
+                  className={`inline-flex items-center gap-1.5 rounded-lg border px-2 py-0.5 font-medium transition-colors ${
+                    showPrevYear
+                      ? "border-sky-500/40 bg-sky-500/12 text-sky-600 dark:text-sky-300"
+                      : "border-[var(--border)] bg-[var(--surface-muted)] text-[var(--ink-muted)] opacity-75"
+                  }`}
+                >
+                  <span className="h-0.5 w-3 border-t-2 border-dashed border-sky-400" />
+                  {t("energy.yoyPrevLine")}
+                </button>
+              </div>
+            )}
+          </div>
 
           {chartMode === "daily" && dailyBars.length > 1 ? (
             <>
@@ -416,6 +561,8 @@ export function TauronEnergyCard({ lat, lon, units = "metric" }: TauronEnergyCar
                 bars={dailyBars}
                 heightClass="h-40"
                 barColorClass="bg-[var(--accent)]/85 group-hover:bg-[var(--accent)]"
+                showOverlay={showPrevYear}
+                overlayDashed
               />
               {data.dailySeries.some((d) => d.avgTempC !== null && d.avgTempC !== undefined) && (
                 <div className="mt-1.5 flex flex-wrap items-center justify-between gap-2 text-[11px] text-[var(--ink-muted)]">
@@ -451,6 +598,8 @@ export function TauronEnergyCard({ lat, lon, units = "metric" }: TauronEnergyCar
                 bars={monthlyBars}
                 heightClass="h-40"
                 barColorClass="bg-[var(--accent)]/85 group-hover:bg-[var(--accent)]"
+                showOverlay={showPrevYear}
+                overlayDashed
               />
             )
           )}
@@ -459,12 +608,41 @@ export function TauronEnergyCard({ lat, lon, units = "metric" }: TauronEnergyCar
 
       {hourlyBars.length > 0 && (
         <div className="mt-4">
+          {hourlyYoY && (
+            <div className="mb-1.5 flex justify-end">
+              <span
+                className={`inline-flex items-center gap-1 rounded-lg px-2 py-0.5 text-xs font-medium tabular-nums ${
+                  hourlyYoY.isMore
+                    ? "bg-amber-500/12 text-amber-600 dark:text-amber-300"
+                    : hourlyYoY.isLess
+                      ? "bg-emerald-500/12 text-emerald-600 dark:text-emerald-300"
+                      : "bg-[var(--surface-muted)] text-[var(--ink-muted)]"
+                }`}
+              >
+                {hourlyYoY.isMore ? (
+                  <TrendingUp className="h-3 w-3" aria-hidden="true" />
+                ) : hourlyYoY.isLess ? (
+                  <TrendingDown className="h-3 w-3" aria-hidden="true" />
+                ) : null}
+                {formatShortDate(data.latestDate)} {t("energy.yoyPeriod", { year: prevYearLabel })}:{" "}
+                {hourlyYoY.diffStr} {unit} ({hourlyYoY.pctStr}
+                {hourlyYoY.isMore
+                  ? ` · ${t("energy.yoyMore")}`
+                  : hourlyYoY.isLess
+                    ? ` · ${t("energy.yoyLess")}`
+                    : ""}
+                )
+              </span>
+            </div>
+          )}
           <BarChartWithAxes
             title={t("energy.hourlyChart", { date: formatShortDate(data.latestDate) })}
             unit={unit}
             bars={hourlyBars}
             heightClass="h-32"
             barColorClass="bg-amber-500/80 group-hover:bg-amber-400"
+            showOverlay={showPrevYear}
+            overlayDashed
           />
         </div>
       )}

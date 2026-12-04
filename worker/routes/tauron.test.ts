@@ -135,7 +135,9 @@ describe("energy routes (Tauron)", () => {
       monthForecastKwh: number;
       billingCycle: { from: string; to: string; consumed: number; projectedKwh: number; projectedPln: number } | null;
       yoy: { prevYm: string; prevConsumed: number; currentConsumed: number; diffPct: number | null } | null;
-      dailySeries: Array<{ date: string; avgTempC?: number | null }>;
+      dailySeries: Array<{ date: string; avgTempC?: number | null; prevYearConsumed?: number | null }>;
+      latestDayHours: Array<{ hour: string; consumed: number; prevYearConsumed?: number | null }>;
+      monthlySeries: Array<{ ym: string; consumed: number; prevYearConsumed?: number | null }>;
     };
 
     expect(data.monthForecastKwh).toBeGreaterThan(0);
@@ -151,6 +153,9 @@ describe("energy routes (Tauron)", () => {
       diffPct: 50,
     });
     expect(data.dailySeries.find((d) => d.date === "2026-12-01")?.avgTempC).toBe(1.8);
+    expect(data.dailySeries.find((d) => d.date === "2026-12-01")?.prevYearConsumed).toBe(20);
+    expect(data.latestDayHours.find((h) => h.hour === "10:00")?.prevYearConsumed).toBe(20);
+    expect(data.monthlySeries.find((m) => m.ym === "2026-12")?.prevYearConsumed).toBe(20);
 
     const csvRes = await app.request("/api/energy/export", undefined, env);
     expect(csvRes.status).toBe(200);
