@@ -158,5 +158,11 @@ describe("energy routes (Tauron)", () => {
     const csvText = await csvRes.text();
     expect(csvText).toContain("date,consumed_kwh,produced_kwh");
     expect(csvText).toContain("2026-12-01,30,0");
+
+    const hourlyCsvRes = await app.request("/api/energy/export?granularity=hourly", undefined, env);
+    expect(hourlyCsvRes.status).toBe(200);
+    const hourlyCsvText = await hourlyCsvRes.text();
+    expect(hourlyCsvText).toContain("ts,consumed_kwh,produced_kwh,est_var_pln,est_total_g11_pln");
+    expect(hourlyCsvText).toContain("2026-12-01T10:00:00,30,0");
   });
 });

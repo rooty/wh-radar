@@ -224,14 +224,28 @@ export function TauronEnergyCard({ lat, lon, units = "metric" }: TauronEnergyCar
             <Calendar className="h-3 w-3" aria-hidden="true" />
             <span>{formatShortDate(data.latestDate)}</span>
           </div>
-          <a
-            href="/api/energy/export"
-            download
-            className="inline-flex items-center gap-1 rounded-lg border border-[var(--border)] bg-[var(--surface-muted)] px-2 py-0.5 text-xs font-medium text-[var(--ink-muted)] transition-colors hover:border-[var(--accent)] hover:text-[var(--ink)]"
-          >
-            <Download className="h-3 w-3" aria-hidden="true" />
-            {t("energy.exportCsv")}
-          </a>
+          <div className="inline-flex items-center overflow-hidden rounded-lg border border-[var(--border)] bg-[var(--surface-muted)] text-xs font-medium text-[var(--ink-muted)]">
+            <a
+              href={`/api/energy/export?granularity=daily${
+                canPrice ? `&var=${varRate}&fixed=${fixedMonthly}` : ""
+              }`}
+              download
+              className="inline-flex items-center gap-1 px-2 py-0.5 transition-colors hover:bg-[var(--surface)] hover:text-[var(--ink)]"
+            >
+              <Download className="h-3 w-3" aria-hidden="true" />
+              {t("energy.exportCsv")}
+            </a>
+            <span className="h-3.5 w-px bg-[var(--border)]" />
+            <a
+              href={`/api/energy/export?granularity=hourly${
+                canPrice ? `&var=${varRate}&fixed=${fixedMonthly}` : ""
+              }`}
+              download
+              className="px-2 py-0.5 transition-colors hover:bg-[var(--surface)] hover:text-[var(--ink)]"
+            >
+              {t("energy.exportCsvHours")}
+            </a>
+          </div>
         </div>
       </div>
 
@@ -270,7 +284,13 @@ export function TauronEnergyCard({ lat, lon, units = "metric" }: TauronEnergyCar
             <span>{t("energy.month", { month: formatMonthLabel(data.latestDate) })}</span>
             {data.yoy && data.yoy.diffPct !== null && (
               <span
-                className={`inline-flex items-center gap-0.5 text-[11px] font-medium ${
+                title={t("energy.yoyTooltip", {
+                  cur: data.yoy.currentConsumed.toFixed(1),
+                  prev: data.yoy.prevConsumed.toFixed(1),
+                  unit,
+                  ym: formatMonthLabel(data.yoy.prevYm),
+                })}
+                className={`inline-flex cursor-help items-center gap-0.5 text-[11px] font-medium ${
                   data.yoy.diffPct > 0
                     ? "text-amber-600 dark:text-amber-400"
                     : "text-emerald-600 dark:text-emerald-400"
@@ -281,7 +301,10 @@ export function TauronEnergyCard({ lat, lon, units = "metric" }: TauronEnergyCar
                 ) : (
                   <TrendingDown className="h-3 w-3" aria-hidden="true" />
                 )}
-                {data.yoy.diffPct > 0 ? `+${data.yoy.diffPct}%` : `${data.yoy.diffPct}%`}
+                {t("energy.yoy", {
+                  ym: formatMonthLabel(data.yoy.prevYm),
+                  diff: data.yoy.diffPct > 0 ? `+${data.yoy.diffPct}%` : `${data.yoy.diffPct}%`,
+                })}
               </span>
             )}
           </dt>

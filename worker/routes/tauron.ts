@@ -28,16 +28,22 @@ export function createTauronRoutes(deps: { fetchImpl?: typeof fetch } = {}) {
   router.get("/energy/export", async (c) => {
     const site = (c.req.query("site") ?? "default").trim() || "default";
     const daysParam = Number(c.req.query("days") ?? 90);
+    const granularity = c.req.query("granularity") === "hourly" ? "hourly" : "daily";
+    const varParam = c.req.query("var");
+    const fixedParam = c.req.query("fixed");
+    const varRate = varParam !== undefined ? Number(varParam) : undefined;
+    const fixedMonthly = fixedParam !== undefined ? Number(fixedParam) : undefined;
     const csv = await buildTauronCsv(
       c.env.DB,
       site,
       Number.isFinite(daysParam) ? daysParam : 90,
+      { granularity, varRate, fixedMonthly },
     );
     return new Response(csv, {
       status: 200,
       headers: {
         "Content-Type": "text/csv; charset=utf-8",
-        "Content-Disposition": `attachment; filename="tauron-g11-${site}.csv"`,
+        "Content-Disposition": `attachment; filename="tauron-g11-${site}-${granularity}.csv"`,
         "Cache-Control": "no-store",
       },
     });

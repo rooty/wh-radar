@@ -359,8 +359,49 @@ export async function buildTauronCsv(
   db: D1Database,
   site = "default",
   limitDays = 60,
+  opts: {
+    granularity?: "daily" | "hourly";
+    varRate?: number;
+    fixedMonthly?: number;
+  } = {},
 ): Promise<string> {
   const safeDays = Math.min(365, Math.max(1, limitDays));
+  const granularity = opts.granularity === "hourly" ? "hourly" : "daily";
+  const varRate =
+    typeof opts.varRate === "number" && Number.isFinite(opts.varRate) && opts.varRate >= 0
+      ? opts.varRate
+      : TAURON_G11_VAR_PLN;
+  const fixedMonthly =
+    typeof opts.fixedMonthly === "number" &&
+    Number.isFinite(opts.fixedMonthly) &&
+    opts.fixedMonthly >= 0
+      ? opts.fixedMonthly
+      : TAURON_G11_FIXED_MONTHLY_PLN;
+
+  if (granularity === "hourly") {
+    const rows = await db
+      .prepare(
+        `SELECT ts, COALESCE(consumed, 0) as consumed, COALESCE(produced, 0) as produced
+         FROM tauron_readings
+         WHERE site = ?
+         ORDER BY ts DESC
+         LIMIT ?`,
+      )
+      .bind(site, safeDays * 24)
+      .all<{ ts: string; consumed: number; produced: number }>();
+
+    const fixedPerHour = fixedMonthly / (30 * 24);
+    const header = "ts,consumed_kwh,produced_kwh,est_var_pln,est_total_g11_pln";
+    const lines = (rows.results ?? []).map((r) => {
+      const c = roundKwh(r.consumed);
+      const p = roundKwh(r.produced);
+      const varPln = Math.round(c * varRate * 100) / 100;
+      const totalPln = Math.round((c * varRate + fixedPerHour) * 100) / 100;
+      return `${r.ts},${c},${p},${varPln},${totalPln}`;
+    });
+    return `\uFEFF${[header, ...lines].join("\n")}\n`;
+  }
+
   const rows = await db
     .prepare(
       `SELECT substr(ts, 1, 10) as day,
@@ -379,8 +420,8 @@ export async function buildTauronCsv(
   const lines = (rows.results ?? []).map((r) => {
     const c = roundKwh(r.consumed);
     const p = roundKwh(r.produced);
-    const varPln = Math.round(c * TAURON_G11_VAR_PLN * 100) / 100;
-    const totalPln = estimateTauronCostPln(c, 1, 30);
+    const varPln = Math.round(c * varRate * 100) / 100;
+    const totalPln = estimateTauronCostPln(c, 1, 30, varRate, fixedMonthly);
     return `${r.day},${c},${p},${varPln},${totalPln}`;
   });
   return `\uFEFF${[header, ...lines].join("\n")}\n`;
