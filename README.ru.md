@@ -19,7 +19,7 @@
 
 | Тема «Янтарь» и команды бота | Общие и личные оповещения |
 | :---: | :---: |
-| ![Тема Янтарь и команды бота](docs/screenshots/telegram-amber.png) | ![Общие и личные оповещения](docs/screenshots/shared-alerts.png) |
+| ![Тема Янтарь и команды бота](docs/screenshots/telegram-amber.png) | ![Общие и личные оповещения](docs/screenshots/shared-alerts-warszawa.png) |
 
 ---
 

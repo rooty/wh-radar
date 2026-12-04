@@ -19,7 +19,7 @@
 
 | Amber Theme & Telegram Bot Commands | Shared & Personal Alert Rules |
 | :---: | :---: |
-| ![Amber Theme & Telegram Bot Commands](docs/screenshots/telegram-amber.png) | ![Shared & Personal Alert Rules](docs/screenshots/shared-alerts.png) |
+| ![Amber Theme & Telegram Bot Commands](docs/screenshots/telegram-amber.png) | ![Shared & Personal Alert Rules](docs/screenshots/shared-alerts-warszawa.png) |
 
 ---
 
