@@ -1,10 +1,11 @@
-import { useState } from "react";
+import { useId, useState } from "react";
 
 export interface BarDatum {
   key: string;
   xLabel: string;
   showXLabel: boolean;
   value: number;
+  overlayValue?: number | null;
   barValueLabel?: string;
   detailText: string;
 }
@@ -22,6 +23,33 @@ function formatAxisTick(val: number): string {
   return Number.isInteger(val) ? String(val) : val.toFixed(1);
 }
 
+function buildSvgSegments(
+  coords: Array<{ x: number; y: number } | null>,
+): string[] {
+  const paths: string[] = [];
+  let current: Array<{ x: number; y: number }> = [];
+  for (const pt of coords) {
+    if (pt) {
+      current.push(pt);
+    } else if (current.length > 0) {
+      paths.push(
+        current
+          .map((p, idx) => `${idx === 0 ? "M" : "L"}${p.x.toFixed(1)},${p.y.toFixed(2)}`)
+          .join(" "),
+      );
+      current = [];
+    }
+  }
+  if (current.length > 0) {
+    paths.push(
+      current
+        .map((p, idx) => `${idx === 0 ? "M" : "L"}${p.x.toFixed(1)},${p.y.toFixed(2)}`)
+        .join(" "),
+    );
+  }
+  return paths;
+}
+
 interface BarChartWithAxesProps {
   title: string;
   unit: string;
@@ -29,6 +57,8 @@ interface BarChartWithAxesProps {
   heightClass: string;
   barColorClass: string;
   minZero?: boolean;
+  chartStyle?: "bars" | "lines";
+  showOverlay?: boolean;
 }
 
 export function BarChartWithAxes({
@@ -38,16 +68,56 @@ export function BarChartWithAxes({
   heightClass,
   barColorClass,
   minZero = true,
+  chartStyle = "bars",
+  showOverlay = true,
 }: BarChartWithAxesProps) {
   const [activeKey, setActiveKey] = useState<string | null>(null);
+  const gradientId = useId();
   const values = bars.map((b) => b.value);
-  const rawMax = Math.max(0.1, ...values);
-  const rawMin = minZero ? 0 : Math.floor(Math.min(...values) - 1);
-  const yMin = Math.max(0, rawMin);
+  const overlayValues = showOverlay
+    ? bars
+        .map((b) => b.overlayValue)
+        .filter((v): v is number => typeof v === "number" && Number.isFinite(v))
+    : [];
+  const allValues = [...values, ...overlayValues];
+  const rawMax = Math.max(0.1, ...allValues);
+  const minAll = Math.min(...allValues);
+  const yMin = minZero && minAll >= 0 ? 0 : Math.floor(minAll - 1);
   const spanMax = Math.max(1, rawMax - yMin);
   const yTop = yMin + niceAxisMax(spanMax);
   const yMid = yMin + (yTop - yMin) / 2;
   const activeBar = bars.find((b) => b.key === activeKey) ?? null;
+
+  const ySpan = Math.max(0.1, yTop - yMin);
+  const toNorm = (v: number) => Math.max(0, Math.min(1, (v - yMin) / ySpan));
+  const zeroPct = yMin < 0 && yTop > 0 ? toNorm(0) * 100 : null;
+  const n = bars.length;
+
+  const primaryCoords =
+    n >= 2
+      ? bars.map((b, idx) => ({
+          x: ((idx + 0.5) / n) * 1000,
+          y: (1 - toNorm(b.value)) * 100,
+        }))
+      : [];
+  const primaryPaths = chartStyle === "lines" ? buildSvgSegments(primaryCoords) : [];
+  const primaryAreaPath =
+    chartStyle === "lines" && primaryCoords.length >= 2
+      ? `${primaryPaths[0]} L${primaryCoords[primaryCoords.length - 1]!.x.toFixed(1)},100 L${primaryCoords[0]!.x.toFixed(1)},100 Z`
+      : null;
+
+  const overlayCoords =
+    showOverlay && overlayValues.length >= 2 && n >= 2
+      ? bars.map((b, idx) =>
+          typeof b.overlayValue === "number" && Number.isFinite(b.overlayValue)
+            ? {
+                x: ((idx + 0.5) / n) * 1000,
+                y: (1 - toNorm(b.overlayValue)) * 100,
+              }
+            : null,
+        )
+      : [];
+  const overlayPaths = buildSvgSegments(overlayCoords);
 
   return (
     <div>
@@ -56,7 +126,7 @@ export function BarChartWithAxes({
           {title} <span className="opacity-75">({unit})</span>
         </span>
         <span className="font-medium text-[var(--ink)] tabular-nums">
-          {activeBar ? activeBar.detailText : `max ${rawMax.toFixed(1)} ${unit}`}
+          {activeBar ? activeBar.detailText : `max ${Math.max(0.1, ...values).toFixed(1)} ${unit}`}
         </span>
       </div>
 
@@ -73,12 +143,65 @@ export function BarChartWithAxes({
           <div className={`relative flex-1 ${heightClass}`}>
             <div className="pointer-events-none absolute inset-x-0 top-0 border-t border-dashed border-[var(--border)]" />
             <div className="pointer-events-none absolute inset-x-0 top-1/2 border-t border-dashed border-[var(--border)]" />
+            {zeroPct !== null && (
+              <div
+                className="pointer-events-none absolute inset-x-0 border-t border-dotted border-sky-400/50"
+                style={{ bottom: `${zeroPct}%` }}
+              />
+            )}
             <div className="pointer-events-none absolute inset-x-0 bottom-0 border-b border-[var(--border)]" />
 
-            <div className="relative z-10 flex h-full items-end gap-0.5 sm:gap-1">
+            {(primaryPaths.length > 0 || overlayPaths.length > 0) && (
+              <svg
+                viewBox="0 0 1000 100"
+                preserveAspectRatio="none"
+                aria-hidden="true"
+                className="pointer-events-none absolute inset-0 z-10 h-full w-full overflow-visible"
+              >
+                {primaryAreaPath && (
+                  <defs>
+                    <linearGradient id={gradientId} x1="0" y1="0" x2="0" y2="1">
+                      <stop offset="0%" stopColor="#f59e0b" stopOpacity="0.24" />
+                      <stop offset="100%" stopColor="#f59e0b" stopOpacity="0.02" />
+                    </linearGradient>
+                  </defs>
+                )}
+                {primaryAreaPath && <path d={primaryAreaPath} fill={`url(#${gradientId})`} />}
+                {primaryPaths.map((d, i) => (
+                  <path
+                    key={`p-${i}`}
+                    d={d}
+                    fill="none"
+                    stroke="#f59e0b"
+                    strokeWidth="2.5"
+                    strokeLinejoin="round"
+                    strokeLinecap="round"
+                    vectorEffect="non-scaling-stroke"
+                  />
+                ))}
+                {overlayPaths.map((d, i) => (
+                  <path
+                    key={`o-${i}`}
+                    d={d}
+                    fill="none"
+                    stroke="#38bdf8"
+                    strokeWidth="2"
+                    strokeLinejoin="round"
+                    strokeLinecap="round"
+                    vectorEffect="non-scaling-stroke"
+                  />
+                ))}
+              </svg>
+            )}
+
+            <div className="relative z-20 flex h-full items-end gap-0.5 sm:gap-1">
               {bars.map((bar, idx) => {
-                const norm = (bar.value - yMin) / Math.max(0.1, yTop - yMin);
+                const norm = toNorm(bar.value);
                 const pct = bar.value > yMin ? Math.max(3, Math.round(norm * 100)) : 0;
+                const overlayPct =
+                  showOverlay && typeof bar.overlayValue === "number" && Number.isFinite(bar.overlayValue)
+                    ? toNorm(bar.overlayValue) * 100
+                    : null;
                 const isActive = activeKey === bar.key;
                 const alignClass =
                   idx <= 1
@@ -97,23 +220,45 @@ export function BarChartWithAxes({
                     className="group relative flex h-full flex-1 flex-col items-center justify-end focus:outline-none"
                   >
                     {isActive && (
+                      <>
+                        <span className="pointer-events-none absolute inset-y-0 left-1/2 w-px -translate-x-1/2 bg-[var(--ink)]/20" />
+                        <span
+                          className={`pointer-events-none absolute -top-6 z-30 whitespace-nowrap rounded-md bg-[var(--ink)] px-2 py-0.5 text-[10px] font-medium text-[var(--surface)] shadow-sm tabular-nums ${alignClass}`}
+                        >
+                          {bar.detailText}
+                        </span>
+                      </>
+                    )}
+                    {chartStyle === "lines" ? (
                       <span
-                        className={`pointer-events-none absolute -top-6 z-20 whitespace-nowrap rounded-md bg-[var(--ink)] px-2 py-0.5 text-[10px] font-medium text-[var(--surface)] shadow-sm tabular-nums ${alignClass}`}
-                      >
-                        {bar.detailText}
-                      </span>
+                        className={`pointer-events-none absolute left-1/2 -translate-x-1/2 translate-y-1/2 rounded-full bg-amber-400 transition-transform ${
+                          isActive ? "h-2.5 w-2.5 ring-2 ring-[var(--ink)]" : "h-1.5 w-1.5"
+                        }`}
+                        style={{ bottom: `${norm * 100}%` }}
+                      />
+                    ) : (
+                      <>
+                        {bar.barValueLabel && (
+                          <span className="mb-0.5 hidden text-[9px] leading-none text-[var(--ink-muted)] tabular-nums sm:block">
+                            {bar.barValueLabel}
+                          </span>
+                        )}
+                        <div
+                          className={`w-full rounded-t transition-all ${barColorClass} ${
+                            isActive ? "ring-1 ring-[var(--ink)]/50 brightness-110" : ""
+                          }`}
+                          style={{ height: `${pct}%` }}
+                        />
+                      </>
                     )}
-                    {bar.barValueLabel && (
-                      <span className="mb-0.5 hidden text-[9px] leading-none text-[var(--ink-muted)] tabular-nums sm:block">
-                        {bar.barValueLabel}
-                      </span>
+                    {overlayPct !== null && (
+                      <span
+                        className={`pointer-events-none absolute left-1/2 -translate-x-1/2 translate-y-1/2 rounded-full bg-sky-400 transition-transform ${
+                          isActive ? "h-2.5 w-2.5 ring-2 ring-[var(--ink)]" : "h-1.5 w-1.5 opacity-85"
+                        }`}
+                        style={{ bottom: `${overlayPct}%` }}
+                      />
                     )}
-                    <div
-                      className={`w-full rounded-t transition-all ${barColorClass} ${
-                        isActive ? "ring-1 ring-[var(--ink)]/50 brightness-110" : ""
-                      }`}
-                      style={{ height: `${pct}%` }}
-                    />
                   </button>
                 );
               })}

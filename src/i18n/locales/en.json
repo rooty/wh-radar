@@ -191,6 +191,10 @@
     "outdoorPm": "outside {{val}}",
     "outdoorTempAtTime": "outside {{val}}",
     "tempHint": "Hover or tap any bar to see outdoor temperature",
+    "legendHome": "Home",
+    "legendOutside": "Outside",
+    "viewLines": "2 lines",
+    "viewBars": "Bars",
     "level": {
       "good": "Clean air",
       "moderate": "Moderate",

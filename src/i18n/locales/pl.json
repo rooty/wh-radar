@@ -191,6 +191,10 @@
     "outdoorPm": "zewn. {{val}}",
     "outdoorTempAtTime": "zewn. {{val}}",
     "tempHint": "Najedź na słupek, aby zobaczyć temp. na zewnątrz",
+    "legendHome": "Dom",
+    "legendOutside": "Zewnątrz",
+    "viewLines": "2 linie",
+    "viewBars": "Słupki",
     "level": {
       "good": "Czyste powietrze",
       "moderate": "Umiarkowanie",

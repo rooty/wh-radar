@@ -82,6 +82,8 @@ export function IndoorAirCard({
     },
   });
   const [metric, setMetric] = useState<IndoorMetric>("temp");
+  const [tempChartStyle, setTempChartStyle] = useState<"lines" | "bars">("lines");
+  const [showOutdoorLine, setShowOutdoorLine] = useState(true);
   const [sentFlashDeviceId, setSentFlashDeviceId] = useState<string | null>(null);
   const devices = indoorQuery.data?.devices ?? [];
   const pendingCount = indoorQuery.data?.pendingCount ?? 0;
@@ -118,8 +120,18 @@ export function IndoorAirCard({
         const labelStep = Math.max(1, Math.floor(history.length / 7));
         const chartUnit =
           metric === "temp" ? (units === "imperial" ? "°F" : "°C") : metric === "humidity" ? "%" : "µg/m³";
+        const outTempValues =
+          metric === "temp"
+            ? history
+                .map((pt) => pt.outdoorTemp)
+                .filter((v): v is number => typeof v === "number" && Number.isFinite(v))
+            : [];
+        const hasOutdoorSeries = outTempValues.length >= 2;
+        const outMinC = hasOutdoorSeries ? Math.min(...outTempValues) : null;
+        const outMaxC = hasOutdoorSeries ? Math.max(...outTempValues) : null;
+
         const chartBars: BarDatum[] = history
-          .map((pt, idx) => {
+          .map((pt, idx): BarDatum | null => {
             const rawVal =
               metric === "temp"
                 ? pt.temperature !== null
@@ -140,6 +152,7 @@ export function IndoorAirCard({
               xLabel: shortHour,
               showXLabel: idx % labelStep === 0 || idx === history.length - 1,
               value: rawVal,
+              overlayValue: outTempVal,
               detailText: `${clock}: ${rawVal} ${chartUnit}${
                 outTempVal !== null
                   ? ` · ${t("indoor.outdoorTempAtTime", { val: `${outTempVal}${chartUnit}` })}`
@@ -475,17 +488,54 @@ export function IndoorAirCard({
                     ))}
                   </div>
 
-                  {device.stats24h && (
-                    <span className="text-xs text-[var(--ink-muted)] tabular-nums">
-                      24h:{" "}
-                      {device.stats24h.tempMin !== null && device.stats24h.tempMax !== null
-                        ? `${formatTemp(device.stats24h.tempMin, units, false)}..${formatTemp(device.stats24h.tempMax, units)}`
-                        : ""}{" "}
-                      {device.stats24h.humidityMin !== null && device.stats24h.humidityMax !== null
-                        ? `· ${Math.round(device.stats24h.humidityMin)}–${Math.round(device.stats24h.humidityMax)}%`
-                        : ""}
-                    </span>
-                  )}
+                  <div className="flex flex-wrap items-center gap-2">
+                    {metric === "temp" && hasOutdoorSeries && (
+                      <div className="flex flex-wrap items-center gap-1.5 text-xs">
+                        <span className="inline-flex items-center gap-1 rounded-lg bg-amber-500/10 px-2 py-0.5 font-medium text-amber-600 dark:text-amber-300">
+                          <span className="h-2 w-2 rounded-full bg-amber-500" />
+                          {t("indoor.legendHome")}
+                        </span>
+                        <button
+                          type="button"
+                          onClick={() => setShowOutdoorLine((v) => !v)}
+                          className={`inline-flex items-center gap-1 rounded-lg border px-2 py-0.5 font-medium transition-colors ${
+                            showOutdoorLine
+                              ? "border-sky-500/40 bg-sky-500/12 text-sky-600 dark:text-sky-300"
+                              : "border-[var(--border)] bg-[var(--surface-muted)] text-[var(--ink-muted)] opacity-75"
+                          }`}
+                        >
+                          <span className="h-2 w-2 rounded-full bg-sky-400" />
+                          {t("indoor.legendOutside")}
+                          {outMinC !== null && outMaxC !== null
+                            ? ` ${formatTemp(outMinC, units, false)}..${formatTemp(outMaxC, units)}`
+                            : ""}
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() =>
+                            setTempChartStyle((s) => (s === "lines" ? "bars" : "lines"))
+                          }
+                          className="rounded-lg border border-[var(--border)] bg-[var(--surface-muted)] px-2 py-0.5 font-medium text-[var(--ink-muted)] transition-colors hover:text-[var(--ink)]"
+                        >
+                          {tempChartStyle === "lines"
+                            ? t("indoor.viewBars")
+                            : t("indoor.viewLines")}
+                        </button>
+                      </div>
+                    )}
+
+                    {device.stats24h && (
+                      <span className="text-xs text-[var(--ink-muted)] tabular-nums">
+                        24h:{" "}
+                        {device.stats24h.tempMin !== null && device.stats24h.tempMax !== null
+                          ? `${formatTemp(device.stats24h.tempMin, units, false)}..${formatTemp(device.stats24h.tempMax, units)}`
+                          : ""}{" "}
+                        {device.stats24h.humidityMin !== null && device.stats24h.humidityMax !== null
+                          ? `· ${Math.round(device.stats24h.humidityMin)}–${Math.round(device.stats24h.humidityMax)}%`
+                          : ""}
+                      </span>
+                    )}
+                  </div>
                 </div>
 
                 <BarChartWithAxes
@@ -495,6 +545,8 @@ export function IndoorAirCard({
                   heightClass="h-28"
                   barColorClass={chartColor}
                   minZero={metric !== "temp"}
+                  chartStyle={metric === "temp" ? tempChartStyle : "bars"}
+                  showOverlay={metric === "temp" && showOutdoorLine}
                 />
                 {metric === "temp" &&
                   history.some((pt) => pt.outdoorTemp !== null && pt.outdoorTemp !== undefined) && (

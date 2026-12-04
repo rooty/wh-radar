@@ -191,6 +191,10 @@
     "outdoorPm": "вулиця {{val}}",
     "outdoorTempAtTime": "вулиця {{val}}",
     "tempHint": "Наведіть на стовпець, щоб побачити температуру надворі",
+    "legendHome": "Дім",
+    "legendOutside": "Вулиця",
+    "viewLines": "2 лінії",
+    "viewBars": "Стовпці",
     "level": {
       "good": "Повітря чисте",
       "moderate": "Помірно",

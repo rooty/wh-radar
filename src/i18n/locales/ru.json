@@ -191,6 +191,10 @@
     "outdoorPm": "улица {{val}}",
     "outdoorTempAtTime": "улица {{val}}",
     "tempHint": "Наведите на столбец, чтобы увидеть температуру на улице",
+    "legendHome": "Дом",
+    "legendOutside": "Улица",
+    "viewLines": "2 линии",
+    "viewBars": "Столбцы",
     "level": {
       "good": "Воздух чистый",
       "moderate": "Умеренно",
