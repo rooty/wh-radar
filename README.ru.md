@@ -24,7 +24,7 @@
 
 | Телеметрия дома (Philips) и электроэнергия (Tauron) |
 | :---: |
-| ![Телеметрия дома и электроэнергия](docs/screenshots/indoor-energy-charts.png) |
+| ![Телеметрия дома и электроэнергия](docs/screenshots/indoor-energy-charts-g11.png) |
 
 ---
 
@@ -150,7 +150,7 @@ uv run --with aioairctrl python3 scripts/philips-collector.py \
   --interval 300
 ```
 
-- **Tauron eLicznik (`elicznik`)**: синхронизация почасового расхода электроэнергии в локальную SQLite и Cloudflare D1 (графики `14 дней` / `12 месяцев` / `24 часа` с осями координат, оценка стоимости в PLN, зоны G12w, команда `/energy`, утренний отчёт и алерт при остановке синхронизации):
+- **Tauron eLicznik (`elicznik`)**: синхронизация почасового расхода электроэнергии в локальную SQLite и Cloudflare D1 (графики `14 дней` / `12 месяцев` / `24 часа` с осями координат, оценка стоимости в PLN по тарифу G11, команда `/energy`, утренний отчёт и алерт при остановке синхронизации):
 
 ```bash
 python3 scripts/tauron-collector.py \

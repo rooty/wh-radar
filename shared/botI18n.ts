@@ -285,48 +285,43 @@ const ENERGY_REPORT_LABELS: Record<
     week: string;
     month: (ym: string) => string;
     prev: string;
-    g12w: string;
   }
 > = {
   ru: {
     empty: "⚡ Данных Tauron eLicznik пока нет.",
-    title: "⚡ <b>Электроэнергия (Tauron)</b>",
+    title: "⚡ <b>Электроэнергия (Tauron · G11)</b>",
     unit: "кВт·ч",
     day: (d) => `День (${d})`,
     week: "За 7 дней",
     month: (ym) => `Месяц (${ym})`,
     prev: "прошлый",
-    g12w: "G12w ночь/вых.",
   },
   en: {
     empty: "⚡ No Tauron eLicznik data yet.",
-    title: "⚡ <b>Electricity (Tauron)</b>",
+    title: "⚡ <b>Electricity (Tauron · G11)</b>",
     unit: "kWh",
     day: (d) => `Day (${d})`,
     week: "Last 7 days",
     month: (ym) => `Month (${ym})`,
     prev: "prev",
-    g12w: "G12w off-peak",
   },
   uk: {
     empty: "⚡ Даних Tauron eLicznik поки немає.",
-    title: "⚡ <b>Електроенергія (Tauron)</b>",
+    title: "⚡ <b>Електроенергія (Tauron · G11)</b>",
     unit: "кВт·год",
     day: (d) => `День (${d})`,
     week: "За 7 днів",
     month: (ym) => `Місяць (${ym})`,
     prev: "минулий",
-    g12w: "G12w ніч/вих.",
   },
   pl: {
     empty: "⚡ Brak jeszcze danych Tauron eLicznik.",
-    title: "⚡ <b>Energia (Tauron)</b>",
+    title: "⚡ <b>Energia (Tauron · G11)</b>",
     unit: "kWh",
     day: (d) => `Dzień (${d})`,
     week: "Ostatnie 7 dni",
     month: (ym) => `Miesiąc (${ym})`,
     prev: "poprz.",
-    g12w: "G12w pozaszczyt",
   },
 };
 
@@ -349,12 +344,6 @@ export function formatBotEnergyReport(summary: TauronSummaryDTO, lang: Lang): st
         : ""
     }`,
   ];
-  const zonesTotal =
-    (summary.currentMonthZones?.peakKwh ?? 0) + (summary.currentMonthZones?.offPeakKwh ?? 0);
-  if (zonesTotal > 0) {
-    const offPct = Math.round(((summary.currentMonthZones?.offPeakKwh ?? 0) / zonesTotal) * 100);
-    lines.push(`• ${lbl.g12w}: <b>${offPct}%</b>`);
-  }
   return lines.join("\n");
 }
 

@@ -54,11 +54,6 @@ export function TauronEnergyCard() {
     data.latestDayProduced > 0 || data.last7DaysProduced > 0 || data.currentMonthProduced > 0;
   const unit = t("energy.kwh");
 
-  const zonesTotal =
-    (data.currentMonthZones?.peakKwh ?? 0) + (data.currentMonthZones?.offPeakKwh ?? 0);
-  const offPeakPct =
-    zonesTotal > 0 ? Math.round(((data.currentMonthZones?.offPeakKwh ?? 0) / zonesTotal) * 100) : null;
-
   const dailyBars: BarDatum[] = data.dailySeries.map((day, idx) => {
     const shortDate = formatShortDate(day.date);
     return {
@@ -177,18 +172,6 @@ export function TauronEnergyCard() {
           </dd>
         </div>
       </dl>
-
-      {offPeakPct !== null && (
-        <div className="mt-2.5 flex flex-wrap items-center justify-between gap-2 rounded-2xl bg-[var(--surface-muted)] px-3 py-2 text-xs text-[var(--ink-muted)]">
-          <span>{t("energy.g12wTitle")}</span>
-          <span className="tabular-nums">
-            <strong className="text-[var(--ink)]">{offPeakPct}%</strong> {t("energy.offPeak")} (
-            {data.currentMonthZones.offPeakKwh.toFixed(0)} {unit}) ·{" "}
-            <strong className="text-[var(--ink)]">{100 - offPeakPct}%</strong> {t("energy.peak")} (
-            {data.currentMonthZones.peakKwh.toFixed(0)} {unit})
-          </span>
-        </div>
-      )}
 
       {(dailyBars.length > 1 || monthlyBars.length > 1) && (
         <div className="mt-4">

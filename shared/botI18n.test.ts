@@ -186,7 +186,6 @@ describe("botI18n formatters", () => {
         monthlySeries: [],
         currentMonthConsumed: 88.3,
         currentMonthProduced: 0,
-        currentMonthZones: { peakKwh: 30, offPeakKwh: 58.3 },
         prevMonthConsumed: 553.9,
         prevMonthProduced: 0,
         totalRows: 100,
@@ -195,8 +194,8 @@ describe("botI18n formatters", () => {
       },
       "en",
     );
+    expect(energy).toContain("G11");
     expect(energy).toContain("30.8 kWh");
     expect(energy).toContain("222.1 kWh");
-    expect(energy).toContain("G12w off-peak: <b>66%</b>");
   });
 });

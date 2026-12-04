@@ -24,7 +24,7 @@
 
 | Indoor Air & Tauron Energy Telemetry |
 | :---: |
-| ![Indoor Air & Tauron Energy Telemetry](docs/screenshots/indoor-energy-charts.png) |
+| ![Indoor Air & Tauron Energy Telemetry](docs/screenshots/indoor-energy-charts-g11.png) |
 
 ---
 
@@ -170,7 +170,7 @@ curl -fsS -X POST "https://<your-worker>.workers.dev/api/cron/alerts" \
 | `POST /api/telegram/sync-commands` | Sync localized slash commands to Telegram Bot API |
 | `GET /api/indoor` | Read latest indoor air-quality sensor readings, 24h stats & trend |
 | `POST /api/indoor` | Push indoor sensor telemetry (e.g., Philips Air Performer) with `X-Cron-Secret` |
-| `GET /api/energy` | Read Tauron electricity summaries (day, 7d, 14d, 12m, G12w zones, hourly) |
+| `GET /api/energy` | Read Tauron electricity summaries (day, 7d, 14d, 12m, hourly) |
 | `POST /api/energy` | Upsert hourly Tauron eLicznik readings in batches with `X-Cron-Secret` |
 
 ---
@@ -187,7 +187,7 @@ uv run --with aioairctrl python3 scripts/philips-collector.py \
   --interval 300
 ```
 
-- **Tauron eLicznik (`elicznik`)**: sync hourly electricity readings to local SQLite and Cloudflare D1 (`14d` / `12m` / `24h` charts with axes, PLN rate estimator, G12w peak vs off-peak split, `/energy` bot command, morning summary, and stale-sync alerts):
+- **Tauron eLicznik (`elicznik`)**: sync hourly electricity readings to local SQLite and Cloudflare D1 (`14d` / `12m` / `24h` charts with axes, G11 PLN rate estimator, `/energy` bot command, morning summary, and stale-sync alerts):
 
 ```bash
 python3 scripts/tauron-collector.py \

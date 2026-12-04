@@ -119,7 +119,6 @@ export async function getTauronSummary(
       monthlySeries: [],
       currentMonthConsumed: 0,
       currentMonthProduced: 0,
-      currentMonthZones: { peakKwh: 0, offPeakKwh: 0 },
       prevMonthConsumed: 0,
       prevMonthProduced: 0,
       totalRows: 0,
@@ -131,7 +130,7 @@ export async function getTauronSummary(
   const currentYm = latestDate.slice(0, 7);
   const prevYm = prevYearMonth(currentYm);
 
-  const [hoursRes, monthsRes, zoneRow] = await Promise.all([
+  const [hoursRes, monthsRes] = await Promise.all([
     db
       .prepare(
         `SELECT substr(ts, 12, 5) as hh,
@@ -156,22 +155,6 @@ export async function getTauronSummary(
       )
       .bind(site)
       .all<MonthRow>(),
-    db
-      .prepare(
-        `SELECT
-           SUM(CASE
-             WHEN strftime('%w', substr(ts, 1, 10)) IN ('0', '6')
-               OR CAST(substr(ts, 12, 2) AS INTEGER) IN (0, 1, 2, 3, 4, 5, 13, 14, 22, 23)
-             THEN COALESCE(consumed, 0) ELSE 0 END) as off_peak,
-           SUM(CASE
-             WHEN strftime('%w', substr(ts, 1, 10)) NOT IN ('0', '6')
-               AND CAST(substr(ts, 12, 2) AS INTEGER) NOT IN (0, 1, 2, 3, 4, 5, 13, 14, 22, 23)
-             THEN COALESCE(consumed, 0) ELSE 0 END) as peak
-         FROM tauron_readings
-         WHERE site = ? AND substr(ts, 1, 7) = ?`,
-      )
-      .bind(site, currentYm)
-      .first<{ off_peak: number | null; peak: number | null }>(),
   ]);
 
   const last7 = dailyDesc.slice(0, 7);
@@ -214,10 +197,6 @@ export async function getTauronSummary(
       })),
     currentMonthConsumed: roundKwh(monthMap.get(currentYm)?.consumed),
     currentMonthProduced: roundKwh(monthMap.get(currentYm)?.produced),
-    currentMonthZones: {
-      peakKwh: roundKwh(zoneRow?.peak),
-      offPeakKwh: roundKwh(zoneRow?.off_peak),
-    },
     prevMonthConsumed: roundKwh(monthMap.get(prevYm)?.consumed),
     prevMonthProduced: roundKwh(monthMap.get(prevYm)?.produced),
     totalRows: totals?.total_rows ?? 0,

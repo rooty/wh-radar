@@ -61,7 +61,6 @@ describe("energy routes (Tauron)", () => {
       currentMonthConsumed: number;
       prevMonthConsumed: number;
       monthlySeries: Array<{ ym: string; consumed: number }>;
-      currentMonthZones: { peakKwh: number; offPeakKwh: number };
       totalRows: number;
       latestDayHours: Array<{ hour: string; consumed: number }>;
     };
@@ -75,7 +74,6 @@ describe("energy routes (Tauron)", () => {
       { ym: "2026-11", consumed: 2.5, produced: 0 },
       { ym: "2026-12", consumed: 1.5, produced: 0 },
     ]);
-    expect(summary.currentMonthZones).toEqual({ peakKwh: 0.9, offPeakKwh: 0.6 });
     expect(summary.totalRows).toBe(3);
     expect(summary.latestDayHours).toEqual([
       { hour: "00:00", consumed: 0.6, produced: 0 },
