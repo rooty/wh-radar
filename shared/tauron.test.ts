@@ -1,5 +1,12 @@
 import { describe, expect, it } from "vitest";
-import { normalizeTauronIngest } from "./tauron";
+import { estimateTauronCostPln, normalizeTauronIngest } from "./tauron";
+
+describe("estimateTauronCostPln", () => {
+  it("matches Tauron G11 2-month invoice (670 kWh -> ~765.72 zł)", () => {
+    const cost = estimateTauronCostPln(670, 2, 1);
+    expect(cost).toBeCloseTo(765.72, 1);
+  });
+});
 
 describe("normalizeTauronIngest", () => {
   it("normalizes batch rows and defaults site to 'default'", () => {

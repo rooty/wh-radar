@@ -1,3 +1,28 @@
+// Реальные ставки G11 brutto (VAT 23%) по фактуре Tauron E/TM3/BN832639/0005/26:
+// Переменная часть: 0.45180 + 0.24640 + 0.03320 + 0.00730 + 0.00300 = 0.74170 netto -> 0.9123 brutto zł/kWh
+// Постоянная часть: 25.61 + 24.05 + 2.28 + 10.86 = 62.80 netto -> 77.25 brutto zł/мес
+export const TAURON_G11_VAR_PLN = 0.9123;
+export const TAURON_G11_FIXED_MONTHLY_PLN = 77.25;
+
+export function daysInYearMonth(ym: string): number {
+  const [yStr, mStr] = ym.split("-");
+  const y = Number(yStr);
+  const m = Number(mStr);
+  if (!Number.isFinite(y) || !Number.isFinite(m) || m < 1 || m > 12) return 30;
+  return new Date(Date.UTC(y, m, 0)).getUTCDate();
+}
+
+export function estimateTauronCostPln(
+  kwh: number,
+  days: number,
+  daysInPeriodMonth = 30,
+  varPerKwh = TAURON_G11_VAR_PLN,
+  fixedMonthly = TAURON_G11_FIXED_MONTHLY_PLN,
+): number {
+  const fixedShare = (fixedMonthly * days) / Math.max(1, daysInPeriodMonth);
+  return Math.round((kwh * varPerKwh + fixedShare) * 100) / 100;
+}
+
 export interface TauronReadingInput {
   ts: string;
   consumed: number | null;

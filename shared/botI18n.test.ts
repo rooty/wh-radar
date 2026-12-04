@@ -129,7 +129,7 @@ describe("botI18n formatters", () => {
         },
         "ru",
       ),
-    ).toBe("⚡ <b>Tauron:</b> вчера (03.12) — 30.8 кВт·ч · месяц (12.2026) — 88.3 кВт·ч");
+    ).toBe("⚡ <b>Tauron:</b> вчера (03.12) — 30.8 кВт·ч (~30.6 zł) · месяц (12.2026) — 88.3 кВт·ч");
 
     expect(
       formatBotTauronLine(

@@ -1,10 +1,17 @@
 import { Calendar, Zap } from "lucide-react";
 import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
+import {
+  daysInYearMonth,
+  estimateTauronCostPln,
+  TAURON_G11_FIXED_MONTHLY_PLN,
+  TAURON_G11_VAR_PLN,
+} from "../../shared/tauron";
 import { useEnergyQuery } from "../hooks/useWeatherQueries";
 import { BarChartWithAxes, type BarDatum } from "./BarChartWithAxes";
 
-const TARIFF_STORAGE_KEY = "wh_radar_tariff_pln_v1";
+const VAR_RATE_STORAGE_KEY = "wh_radar_g11_var_pln_v1";
+const FIXED_RATE_STORAGE_KEY = "wh_radar_g11_fixed_pln_v1";
 
 function formatShortDate(isoDate: string): string {
   const [, m, d] = isoDate.split("-");
@@ -16,12 +23,18 @@ function formatMonthLabel(ymOrDate: string): string {
   return y && m ? `${m}.${y}` : ymOrDate;
 }
 
-function loadTariff(): string {
+function loadStoredNum(key: string, fallback: string): string {
   try {
-    return localStorage.getItem(TARIFF_STORAGE_KEY) || "1.10";
+    return localStorage.getItem(key) || fallback;
   } catch {
-    return "1.10";
+    return fallback;
   }
+}
+
+function parsePositiveNum(raw: string, max: number): number | null {
+  const n = Number(raw.replace(",", "."));
+  if (!Number.isFinite(n) || n < 0 || n > max) return null;
+  return n;
 }
 
 type EnergyChartMode = "daily" | "monthly";
@@ -30,21 +43,59 @@ export function TauronEnergyCard() {
   const { t } = useTranslation();
   const energyQuery = useEnergyQuery();
   const [chartMode, setChartMode] = useState<EnergyChartMode>("daily");
-  const [tariffInput, setTariffInput] = useState<string>(() => loadTariff());
+  const [varInput, setVarInput] = useState<string>(() =>
+    loadStoredNum(VAR_RATE_STORAGE_KEY, TAURON_G11_VAR_PLN.toFixed(4)),
+  );
+  const [fixedInput, setFixedInput] = useState<string>(() =>
+    loadStoredNum(FIXED_RATE_STORAGE_KEY, TAURON_G11_FIXED_MONTHLY_PLN.toFixed(2)),
+  );
 
   useEffect(() => {
     try {
-      localStorage.setItem(TARIFF_STORAGE_KEY, tariffInput);
+      localStorage.setItem(VAR_RATE_STORAGE_KEY, varInput);
+      localStorage.setItem(FIXED_RATE_STORAGE_KEY, fixedInput);
     } catch {
       // Ignore storage errors
     }
-  }, [tariffInput]);
+  }, [varInput, fixedInput]);
 
   const data = energyQuery.data;
   if (!data || data.totalRows === 0 || !data.latestDate) return null;
 
-  const tariffNum = Number(tariffInput.replace(",", "."));
-  const tariffRate = Number.isFinite(tariffNum) && tariffNum > 0 && tariffNum <= 10 ? tariffNum : null;
+  const varRate = parsePositiveNum(varInput, 20);
+  const fixedMonthly = parsePositiveNum(fixedInput, 1000);
+  const canPrice = varRate !== null && fixedMonthly !== null;
+
+  const latestYm = data.latestDate.slice(0, 7);
+  const monthDaysTotal = daysInYearMonth(latestYm);
+  const monthDaysElapsed = Math.max(1, Number(data.latestDate.slice(8, 10)) || monthDaysTotal);
+
+  const dayCost = canPrice
+    ? estimateTauronCostPln(data.latestDayConsumed, 1, monthDaysTotal, varRate, fixedMonthly)
+    : null;
+  const weekDaysCount = Math.min(7, data.dailySeries.length || 7);
+  const weekCost = canPrice
+    ? estimateTauronCostPln(
+        data.last7DaysConsumed,
+        weekDaysCount,
+        monthDaysTotal,
+        varRate,
+        fixedMonthly,
+      )
+    : null;
+  const currentMonthCost = canPrice
+    ? estimateTauronCostPln(
+        data.currentMonthConsumed,
+        monthDaysElapsed,
+        monthDaysTotal,
+        varRate,
+        fixedMonthly,
+      )
+    : null;
+  const prevMonthCost =
+    canPrice && data.prevMonthConsumed > 0
+      ? estimateTauronCostPln(data.prevMonthConsumed, 1, 1, varRate, fixedMonthly)
+      : null;
 
   const avg7 =
     data.dailySeries.length > 0
@@ -56,18 +107,29 @@ export function TauronEnergyCard() {
 
   const dailyBars: BarDatum[] = data.dailySeries.map((day, idx) => {
     const shortDate = formatShortDate(day.date);
+    const est = canPrice
+      ? estimateTauronCostPln(day.consumed, 1, daysInYearMonth(day.date.slice(0, 7)), varRate, fixedMonthly)
+      : null;
     return {
       key: day.date,
       xLabel: shortDate.slice(0, 2),
       showXLabel: idx % 2 === 0 || idx === data.dailySeries.length - 1,
       value: day.consumed,
       barValueLabel: String(Math.round(day.consumed)),
-      detailText: `${shortDate}: ${day.consumed.toFixed(2)} ${unit}`,
+      detailText: `${shortDate}: ${day.consumed.toFixed(2)} ${unit}${
+        est !== null ? ` (~${est.toFixed(1)} zł)` : ""
+      }`,
     };
   });
 
   const monthlyBars: BarDatum[] = (data.monthlySeries ?? []).map((m, idx, arr) => {
     const label = formatMonthLabel(m.ym);
+    const isLatestPartialMonth = m.ym === latestYm;
+    const est = canPrice
+      ? isLatestPartialMonth
+        ? estimateTauronCostPln(m.consumed, monthDaysElapsed, monthDaysTotal, varRate, fixedMonthly)
+        : estimateTauronCostPln(m.consumed, 1, 1, varRate, fixedMonthly)
+      : null;
     return {
       key: m.ym,
       xLabel: m.ym.slice(5, 7),
@@ -75,7 +137,7 @@ export function TauronEnergyCard() {
       value: m.consumed,
       barValueLabel: String(Math.round(m.consumed)),
       detailText: `${label}: ${m.consumed.toFixed(1)} ${unit}${
-        tariffRate ? ` (~${(m.consumed * tariffRate).toFixed(0)} zł)` : ""
+        est !== null ? ` (~${Math.round(est)} zł)` : ""
       }`,
     };
   });
@@ -99,23 +161,31 @@ export function TauronEnergyCard() {
           <Zap className="h-4 w-4 text-amber-500" aria-hidden="true" />
           <h2 className="text-base font-semibold">{t("energy.title")}</h2>
           <span className="rounded-md bg-[var(--surface-muted)] px-1.5 py-0.5 text-[10px] font-semibold text-[var(--ink-muted)]">
-            Tauron eLicznik
+            Tauron G11
           </span>
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
-          <label className="flex items-center gap-1 rounded-lg border border-[var(--border)] bg-[var(--surface-muted)] px-2 py-0.5 text-xs text-[var(--ink-muted)]">
-            <span>{t("energy.tariff")}:</span>
+          <div className="flex items-center gap-1.5 rounded-lg border border-[var(--border)] bg-[var(--surface-muted)] px-2 py-0.5 text-xs text-[var(--ink-muted)]">
             <input
               type="text"
               inputMode="decimal"
-              value={tariffInput}
-              onChange={(e) => setTariffInput(e.target.value)}
-              aria-label={t("energy.tariff")}
+              value={varInput}
+              onChange={(e) => setVarInput(e.target.value)}
+              aria-label={t("energy.varRate")}
+              className="w-12 bg-transparent text-right font-medium text-[var(--ink)] tabular-nums focus:outline-none"
+            />
+            <span>zł/{unit} +</span>
+            <input
+              type="text"
+              inputMode="decimal"
+              value={fixedInput}
+              onChange={(e) => setFixedInput(e.target.value)}
+              aria-label={t("energy.fixedFee")}
               className="w-11 bg-transparent text-right font-medium text-[var(--ink)] tabular-nums focus:outline-none"
             />
-            <span>zł/{unit}</span>
-          </label>
+            <span>zł/{t("energy.mo")}</span>
+          </div>
           <div className="flex items-center gap-1.5 rounded-lg bg-[var(--surface-muted)] px-2 py-0.5 text-xs font-medium text-[var(--ink-muted)]">
             <Calendar className="h-3 w-3" aria-hidden="true" />
             <span>{formatShortDate(data.latestDate)}</span>
@@ -130,9 +200,9 @@ export function TauronEnergyCard() {
           </dt>
           <dd className="mt-0.5 text-sm font-semibold tabular-nums">
             {data.latestDayConsumed.toFixed(1)} {unit}
-            {tariffRate && (
+            {dayCost !== null && (
               <span className="ml-1.5 text-xs font-normal text-[var(--ink-muted)]">
-                · ~{(data.latestDayConsumed * tariffRate).toFixed(1)} zł
+                · ~{dayCost.toFixed(1)} zł
               </span>
             )}
             {hasProduction && (
@@ -148,7 +218,7 @@ export function TauronEnergyCard() {
           <dd className="mt-0.5 text-sm font-semibold tabular-nums">
             {data.last7DaysConsumed.toFixed(1)} {unit}
             <span className="ml-1.5 text-xs font-normal text-[var(--ink-muted)]">
-              · {avg7.toFixed(1)}/{t("energy.day")}
+              {weekCost !== null ? `· ~${Math.round(weekCost)} zł` : `· ${avg7.toFixed(1)}/${t("energy.day")}`}
             </span>
           </dd>
         </div>
@@ -159,14 +229,17 @@ export function TauronEnergyCard() {
           </dt>
           <dd className="mt-0.5 text-sm font-semibold tabular-nums">
             {data.currentMonthConsumed.toFixed(1)} {unit}
-            {tariffRate && (
+            {currentMonthCost !== null && (
               <span className="ml-1.5 text-xs font-normal text-[var(--ink-muted)]">
-                · ~{Math.round(data.currentMonthConsumed * tariffRate)} zł
+                · ~{Math.round(currentMonthCost)} zł
               </span>
             )}
             {data.prevMonthConsumed > 0 && (
               <span className="ml-1.5 text-xs font-normal text-[var(--ink-muted)]">
-                · {t("energy.prevMonth", { val: data.prevMonthConsumed.toFixed(0) })}
+                ·{" "}
+                {prevMonthCost !== null
+                  ? t("energy.prevMonthCost", { val: Math.round(prevMonthCost) })
+                  : t("energy.prevMonth", { val: data.prevMonthConsumed.toFixed(0) })}
               </span>
             )}
           </dd>

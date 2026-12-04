@@ -1,7 +1,7 @@
 import { formatBotCommandLines } from "./botCommands";
 import type { Lang } from "./i18n";
 import type { IndoorDeviceDTO } from "./indoor";
-import type { TauronMorningReport, TauronSummaryDTO } from "./tauron";
+import { daysInYearMonth, estimateTauronCostPln, type TauronMorningReport, type TauronSummaryDTO } from "./tauron";
 import { formatPrecip, formatPressure, formatTemp, formatWind, formatWindDirection } from "./units";
 import type { ForecastData, Units } from "./weather";
 import { describeWmoCode } from "./wmo";
@@ -179,8 +179,15 @@ export function formatBotTauronLine(report: TauronMorningReport, lang: Lang): st
   if (report.yesterday) {
     const [, m, d] = report.yesterday.date.split("-");
     const shortDate = d && m ? `${d}.${m}` : report.yesterday.date;
+    const cost = estimateTauronCostPln(
+      report.yesterday.consumed,
+      1,
+      daysInYearMonth(report.yesterday.date.slice(0, 7)),
+    );
     const prod = report.yesterday.produced > 0 ? ` (+${report.yesterday.produced.toFixed(1)})` : "";
-    parts.push(`${lbl.yesterday(shortDate)} — ${report.yesterday.consumed.toFixed(1)} ${lbl.unit}${prod}`);
+    parts.push(
+      `${lbl.yesterday(shortDate)} — ${report.yesterday.consumed.toFixed(1)} ${lbl.unit} (~${cost.toFixed(1)} zł)${prod}`,
+    );
   }
   if (report.month) {
     const [y, m] = report.month.ym.split("-");
@@ -329,6 +336,16 @@ export function formatBotEnergyReport(summary: TauronSummaryDTO, lang: Lang): st
   const lbl = ENERGY_REPORT_LABELS[lang];
   if (!summary.latestDate || summary.totalRows === 0) return lbl.empty;
 
+  const latestYm = summary.latestDate.slice(0, 7);
+  const daysTotal = daysInYearMonth(latestYm);
+  const daysElapsed = Math.max(1, Number(summary.latestDate.slice(8, 10)) || daysTotal);
+
+  const dayCost = estimateTauronCostPln(summary.latestDayConsumed, 1, daysTotal);
+  const weekCost = estimateTauronCostPln(summary.last7DaysConsumed, 7, daysTotal);
+  const curMonthCost = estimateTauronCostPln(summary.currentMonthConsumed, daysElapsed, daysTotal);
+  const prevMonthCost =
+    summary.prevMonthConsumed > 0 ? estimateTauronCostPln(summary.prevMonthConsumed, 1, 1) : null;
+
   const [, m, d] = summary.latestDate.split("-");
   const shortDay = d && m ? `${d}.${m}` : summary.latestDate;
   const [y, ymMonth] = summary.latestDate.split("-");
@@ -336,11 +353,11 @@ export function formatBotEnergyReport(summary: TauronSummaryDTO, lang: Lang): st
 
   const lines = [
     lbl.title,
-    `• ${lbl.day(shortDay)}: <b>${summary.latestDayConsumed.toFixed(1)} ${lbl.unit}</b>`,
-    `• ${lbl.week}: <b>${summary.last7DaysConsumed.toFixed(1)} ${lbl.unit}</b>`,
-    `• ${lbl.month(shortYm)}: <b>${summary.currentMonthConsumed.toFixed(1)} ${lbl.unit}</b>${
-      summary.prevMonthConsumed > 0
-        ? ` (${lbl.prev}: ${summary.prevMonthConsumed.toFixed(0)} ${lbl.unit})`
+    `• ${lbl.day(shortDay)}: <b>${summary.latestDayConsumed.toFixed(1)} ${lbl.unit}</b> (~${dayCost.toFixed(1)} zł)`,
+    `• ${lbl.week}: <b>${summary.last7DaysConsumed.toFixed(1)} ${lbl.unit}</b> (~${Math.round(weekCost)} zł)`,
+    `• ${lbl.month(shortYm)}: <b>${summary.currentMonthConsumed.toFixed(1)} ${lbl.unit}</b> (~${Math.round(curMonthCost)} zł)${
+      summary.prevMonthConsumed > 0 && prevMonthCost !== null
+        ? ` (${lbl.prev}: ${summary.prevMonthConsumed.toFixed(0)} ${lbl.unit} · ~${Math.round(prevMonthCost)} zł)`
         : ""
     }`,
   ];
