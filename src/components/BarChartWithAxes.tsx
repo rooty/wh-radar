@@ -4,9 +4,11 @@ export interface BarDatum {
   key: string;
   xLabel: string;
   showXLabel: boolean;
+  showXLabelDesktop?: boolean;
   value: number;
   overlayValue?: number | null;
   barValueLabel?: string;
+  overlayValueLabel?: string;
   barDeltaLabel?: string;
   barDeltaClass?: string;
   detailText: string;
@@ -61,7 +63,9 @@ interface BarChartWithAxesProps {
   minZero?: boolean;
   chartStyle?: "bars" | "lines";
   showOverlay?: boolean;
+  overlayStyle?: "line" | "grouped";
   overlayDashed?: boolean;
+  deltaRowLabel?: string;
 }
 
 export function BarChartWithAxes({
@@ -73,7 +77,9 @@ export function BarChartWithAxes({
   minZero = true,
   chartStyle = "bars",
   showOverlay = true,
+  overlayStyle = "line",
   overlayDashed = false,
+  deltaRowLabel,
 }: BarChartWithAxesProps) {
   const [activeKey, setActiveKey] = useState<string | null>(null);
   const gradientId = useId();
@@ -110,8 +116,11 @@ export function BarChartWithAxes({
       ? `${primaryPaths[0]} L${primaryCoords[primaryCoords.length - 1]!.x.toFixed(1)},100 L${primaryCoords[0]!.x.toFixed(1)},100 Z`
       : null;
 
+  const useGroupedOverlay = chartStyle === "bars" && showOverlay && overlayStyle === "grouped";
+  const showLineOverlay = showOverlay && overlayStyle === "line";
+
   const overlayCoords =
-    showOverlay && overlayValues.length >= 2 && n >= 2
+    showLineOverlay && overlayValues.length >= 2 && n >= 2
       ? bars.map((b, idx) =>
           typeof b.overlayValue === "number" && Number.isFinite(b.overlayValue)
             ? {
@@ -160,7 +169,7 @@ export function BarChartWithAxes({
                 viewBox="0 0 1000 100"
                 preserveAspectRatio="none"
                 aria-hidden="true"
-                className="pointer-events-none absolute inset-0 z-10 h-full w-full overflow-visible"
+                className="pointer-events-none absolute inset-0 z-25 h-full w-full overflow-visible"
               >
                 {primaryAreaPath && (
                   <defs>
@@ -241,24 +250,73 @@ export function BarChartWithAxes({
                         }`}
                         style={{ bottom: `${norm * 100}%` }}
                       />
+                    ) : useGroupedOverlay &&
+                      typeof bar.overlayValue === "number" &&
+                      Number.isFinite(bar.overlayValue) ? (
+                      <div className="flex h-full w-full items-end gap-[2px]">
+                        <div className="relative h-full flex-1">
+                          {bar.barValueLabel && (
+                            <span
+                              className="pointer-events-none absolute left-1/2 hidden -translate-x-1/2 whitespace-nowrap text-[9px] leading-none text-[var(--ink-muted)] tabular-nums sm:block"
+                              style={{ bottom: `calc(${pct}% + 2px)` }}
+                            >
+                              {bar.barValueLabel}
+                            </span>
+                          )}
+                          <div
+                            className={`absolute inset-x-0 bottom-0 rounded-t transition-all ${barColorClass} ${
+                              isActive ? "ring-1 ring-[var(--ink)]/50 brightness-110" : ""
+                            }`}
+                            style={{ height: `${pct}%` }}
+                          />
+                        </div>
+                        <div className="relative h-full flex-1">
+                          {(() => {
+                            const oVal = bar.overlayValue!;
+                            const oNorm = toNorm(oVal);
+                            const oPct = oVal > yMin ? Math.max(3, Math.round(oNorm * 100)) : 0;
+                            return (
+                              <>
+                                {bar.overlayValueLabel && (
+                                  <span
+                                    className="pointer-events-none absolute left-1/2 hidden -translate-x-1/2 whitespace-nowrap text-[9px] leading-none text-sky-400/90 tabular-nums sm:block"
+                                    style={{ bottom: `calc(${oPct}% + 2px)` }}
+                                  >
+                                    {bar.overlayValueLabel}
+                                  </span>
+                                )}
+                                <div
+                                  className={`absolute inset-x-0 bottom-0 rounded-t bg-sky-400/80 transition-all group-hover:bg-sky-400 ${
+                                    isActive ? "ring-1 ring-sky-200/70 brightness-110" : ""
+                                  }`}
+                                  style={{ height: `${oPct}%` }}
+                                />
+                              </>
+                            );
+                          })()}
+                        </div>
+                      </div>
                     ) : (
-                      <>
+                      <div className="relative h-full w-full">
                         {bar.barValueLabel && (
-                          <span className="mb-0.5 hidden text-[9px] leading-none text-[var(--ink-muted)] tabular-nums sm:block">
+                          <span
+                            className="pointer-events-none absolute left-1/2 hidden -translate-x-1/2 whitespace-nowrap text-[9px] leading-none text-[var(--ink-muted)] tabular-nums sm:block"
+                            style={{ bottom: `calc(${pct}% + 2px)` }}
+                          >
                             {bar.barValueLabel}
                           </span>
                         )}
                         <div
-                          className={`w-full rounded-t transition-all ${barColorClass} ${
+                          className={`absolute inset-x-0 bottom-0 rounded-t transition-all ${barColorClass} ${
                             isActive ? "ring-1 ring-[var(--ink)]/50 brightness-110" : ""
                           }`}
                           style={{ height: `${pct}%` }}
                         />
-                      </>
+                      </div>
                     )}
-                    {overlayPct !== null && (
+                    {showLineOverlay && overlayPct !== null && (
                       <span
-                        className={`pointer-events-none absolute left-1/2 -translate-x-1/2 translate-y-1/2 rounded-full bg-sky-400 transition-transform ${
+                        className={`pointer-events-none absolute left-1/2 z-30 -translate-x-1/2 translate-y-1/2 rounded-full bg-sky-400 transition-transform ${
                           isActive ? "h-2.5 w-2.5 ring-2 ring-[var(--ink)]" : "h-1.5 w-1.5 opacity-85"
                         }`}
                         style={{ bottom: `${overlayPct}%` }}
@@ -273,19 +331,42 @@ export function BarChartWithAxes({
 
         <div className="mt-1.5 flex items-center pl-10">
           <div className="flex flex-1 gap-0.5 sm:gap-1">
-            {bars.map((bar) => (
-              <span
-                key={bar.key}
-                className="flex-1 text-center text-[10px] leading-none text-[var(--ink-muted)] tabular-nums"
-              >
-                {bar.showXLabel ? bar.xLabel : ""}
-              </span>
-            ))}
+            {bars.map((bar) => {
+              if (bar.showXLabel) {
+                return (
+                  <span
+                    key={bar.key}
+                    className="flex-1 text-center text-[10px] leading-none text-[var(--ink-muted)] tabular-nums"
+                  >
+                    {bar.xLabel}
+                  </span>
+                );
+              }
+              if (bar.showXLabelDesktop) {
+                return (
+                  <span
+                    key={bar.key}
+                    className="flex-1 text-center text-[10px] leading-none text-[var(--ink-muted)] tabular-nums"
+                  >
+                    <span className="hidden sm:inline">{bar.xLabel}</span>
+                  </span>
+                );
+              }
+              return (
+                <span
+                  key={bar.key}
+                  className="flex-1 text-center text-[10px] leading-none text-[var(--ink-muted)] tabular-nums"
+                />
+              );
+            })}
           </div>
         </div>
 
         {bars.some((b) => b.barDeltaLabel) && (
-          <div className="mt-1 hidden items-center pl-10 sm:flex">
+          <div className="mt-1 hidden items-center sm:flex">
+            <span className="w-10 shrink-0 pr-2 text-right text-[9px] leading-none text-[var(--ink-muted)] opacity-80">
+              {deltaRowLabel ?? ""}
+            </span>
             <div className="flex flex-1 gap-0.5 sm:gap-1">
               {bars.map((bar) => (
                 <span
