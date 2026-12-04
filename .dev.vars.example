@@ -1,0 +1,9 @@
+# Скопируйте в .dev.vars для локальной разработки (файл в .gitignore)
+TELEGRAM_BOT_TOKEN=
+TELEGRAM_WEBHOOK_SECRET=
+SESSION_SECRET=
+CRON_SECRET=
+
+# Опционально: OpenAI-compatible AI endpoint вместо Cloudflare Workers AI
+# AI_API_BASE_URL=
+# AI_API_KEY=

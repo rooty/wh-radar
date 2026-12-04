@@ -1,5 +1,7 @@
 {
   "name": "wh-radar",
+  "description": "Weather forecast, precipitation radar, AI daily summary, and Telegram alerts on Cloudflare Workers",
+  "license": "MIT",
   "private": true,
   "version": "0.1.0",
   "type": "module",
