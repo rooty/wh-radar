@@ -189,6 +189,8 @@
     "preFilter": "pre",
     "vsOutside": "vs outside",
     "outdoorPm": "outside {{val}}",
+    "outdoorTempAtTime": "outside {{val}}",
+    "tempHint": "Hover or tap any bar to see outdoor temperature",
     "level": {
       "good": "Clean air",
       "moderate": "Moderate",

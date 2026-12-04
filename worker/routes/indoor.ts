@@ -10,6 +10,7 @@ import { getTelegramLinkByUser } from "../services/db";
 import {
   ackDeviceCommand,
   enqueueDeviceCommand,
+  fetchHourlyOutdoorTemps,
   getLatestIndoorAnyAge,
   listIndoorDevices,
   listPendingDeviceCommands,
@@ -17,6 +18,11 @@ import {
 } from "../services/indoor";
 import { getSessionUserId, verifyWebhookSecret } from "../services/session";
 import { sendTelegramMessage, type TelegramDeps } from "../services/telegram";
+import { parseCoordinates } from "../services/weather";
+
+export interface IndoorRouteDeps extends TelegramDeps {
+  weatherFetchImpl?: typeof fetch;
+}
 
 function isAuthorizedCron(
   provided: string | undefined,
@@ -42,14 +48,20 @@ function formatRecoveryMessage(roomName: string, lang: Lang): string {
   }
 }
 
-export function createIndoorRoutes(deps: TelegramDeps = {}) {
+export function createIndoorRoutes(deps: IndoorRouteDeps = {}) {
   const router = new Hono<{ Bindings: Env }>();
 
   router.get("/indoor", async (c) => {
-    const [devices, pending] = await Promise.all([
-      listIndoorDevices(c.env.DB),
+    const coords = parseCoordinates(c.req.query("lat"), c.req.query("lon")) ?? {
+      lat: 50.87851,
+      lon: 19.24616,
+    };
+    const weatherFetch = deps.weatherFetchImpl ?? deps.fetchImpl;
+    const [outdoorHourly, pending] = await Promise.all([
+      fetchHourlyOutdoorTemps(coords.lat, coords.lon, weatherFetch),
       listPendingDeviceCommands(c.env.DB).catch(() => []),
     ]);
+    const devices = await listIndoorDevices(c.env.DB, undefined, outdoorHourly);
     c.header("Cache-Control", "no-store");
     return c.json({
       devices,

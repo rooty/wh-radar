@@ -189,6 +189,8 @@
     "preFilter": "wstęp.",
     "vsOutside": "vs zewnątrz",
     "outdoorPm": "zewn. {{val}}",
+    "outdoorTempAtTime": "zewn. {{val}}",
+    "tempHint": "Najedź na słupek, aby zobaczyć temp. na zewnątrz",
     "level": {
       "good": "Czyste powietrze",
       "moderate": "Umiarkowanie",

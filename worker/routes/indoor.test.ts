@@ -64,14 +64,35 @@ describe("indoor routes", () => {
     expect(saved.reading.temperature).toBe(19.5);
     expect(saved.reading.hepaFilterPct).toBe(90);
 
-    const getRes = await app.request("/api/indoor", undefined, env);
+    // Также проверяем подмешивание уличной температуры в history24h по координатам
+    const bucketEpoch = Math.floor(Date.now() / 1000 / 3600) * 3600;
+    const prevIso = new Date((bucketEpoch - 3600) * 1000).toISOString().slice(0, 16);
+    const curIso = new Date(bucketEpoch * 1000).toISOString().slice(0, 16);
+    const nextIso = new Date((bucketEpoch + 3600) * 1000).toISOString().slice(0, 16);
+    const weatherApp = createApp({
+      rateLimit: { disabled: true },
+      weather: {
+        fetchImpl: async () =>
+          new Response(
+            JSON.stringify({
+              hourly: {
+                time: [prevIso, curIso, nextIso],
+                temperature_2m: [-1.0, 0.5, 1.5],
+              },
+            }),
+            { status: 200 },
+          ),
+      },
+    });
+
+    const getRes = await weatherApp.request("/api/indoor?lat=50.88&lon=19.25", undefined, env);
     expect(getRes.status).toBe(200);
     const body = (await getRes.json()) as {
       devices: Array<{
         roomName: string;
         temperature: number;
         stats24h: { samples: number } | null;
-        history24h?: Array<{ temperature: number | null; pm25: number | null }>;
+        history24h?: Array<{ temperature: number | null; pm25: number | null; outdoorTemp?: number | null }>;
       }>;
       latest: { roomName: string; pm25: number } | null;
     };
@@ -80,6 +101,7 @@ describe("indoor routes", () => {
     expect(body.latest?.pm25).toBe(3);
     expect(body.devices[0]?.stats24h?.samples).toBe(1);
     expect(body.devices[0]?.history24h?.length).toBe(1);
+    expect(typeof body.devices[0]?.history24h?.[0]?.outdoorTemp).toBe("number");
   });
 
   it("rejects invalid payloads with 400", async () => {

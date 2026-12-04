@@ -29,6 +29,8 @@ import { BarChartWithAxes, type BarDatum } from "./BarChartWithAxes";
 interface IndoorAirCardProps {
   units: Units;
   timeFormat: TimeFormat;
+  lat?: number;
+  lon?: number;
   outdoorTemp?: number | null;
   outdoorPm25?: number | null;
   onOpenAlerts?: () => void;
@@ -61,12 +63,14 @@ function formatEpochClock(epochSec: number, timeFormat: TimeFormat): string {
 export function IndoorAirCard({
   units,
   timeFormat,
+  lat,
+  lon,
   outdoorTemp = null,
   outdoorPm25 = null,
   onOpenAlerts,
 }: IndoorAirCardProps) {
   const { t } = useTranslation();
-  const indoorQuery = useIndoorQuery();
+  const indoorQuery = useIndoorQuery(lat, lon);
   const controlMutation = useIndoorControlMutation();
   const meQuery = useQuery<{ telegram?: { linked?: boolean } }>({
     queryKey: ["me"],
@@ -112,6 +116,8 @@ export function IndoorAirCard({
 
         const history = device.history24h ?? [];
         const labelStep = Math.max(1, Math.floor(history.length / 7));
+        const chartUnit =
+          metric === "temp" ? (units === "imperial" ? "°F" : "°C") : metric === "humidity" ? "%" : "µg/m³";
         const chartBars: BarDatum[] = history
           .map((pt, idx) => {
             const rawVal =
@@ -125,20 +131,23 @@ export function IndoorAirCard({
             if (rawVal === null) return null;
             const clock = formatEpochClock(pt.recordedAt, timeFormat);
             const shortHour = clock.slice(0, 2);
+            const outTempVal =
+              metric === "temp" && pt.outdoorTemp !== null && pt.outdoorTemp !== undefined
+                ? Math.round(convertTemp(pt.outdoorTemp, units) * 10) / 10
+                : null;
             return {
               key: String(pt.recordedAt),
               xLabel: shortHour,
               showXLabel: idx % labelStep === 0 || idx === history.length - 1,
               value: rawVal,
-              detailText: `${clock}: ${rawVal} ${
-                metric === "temp" ? (units === "imperial" ? "°F" : "°C") : metric === "humidity" ? "%" : "µg/m³"
+              detailText: `${clock}: ${rawVal} ${chartUnit}${
+                outTempVal !== null
+                  ? ` · ${t("indoor.outdoorTempAtTime", { val: `${outTempVal}${chartUnit}` })}`
+                  : ""
               }`,
             };
           })
           .filter((item): item is BarDatum => item !== null);
-
-        const chartUnit =
-          metric === "temp" ? (units === "imperial" ? "°F" : "°C") : metric === "humidity" ? "%" : "µg/m³";
         const chartColor =
           metric === "temp"
             ? "bg-amber-500/85 group-hover:bg-amber-400"
@@ -487,6 +496,12 @@ export function IndoorAirCard({
                   barColorClass={chartColor}
                   minZero={metric !== "temp"}
                 />
+                {metric === "temp" &&
+                  history.some((pt) => pt.outdoorTemp !== null && pt.outdoorTemp !== undefined) && (
+                    <p className="mt-1 text-[11px] text-[var(--ink-muted)]">
+                      {t("indoor.tempHint")}
+                    </p>
+                  )}
               </div>
             )}
           </section>

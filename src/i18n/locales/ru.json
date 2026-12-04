@@ -189,6 +189,8 @@
     "preFilter": "преф.",
     "vsOutside": "от улицы",
     "outdoorPm": "улица {{val}}",
+    "outdoorTempAtTime": "улица {{val}}",
+    "tempHint": "Наведите на столбец, чтобы увидеть температуру на улице",
     "level": {
       "good": "Воздух чистый",
       "moderate": "Умеренно",

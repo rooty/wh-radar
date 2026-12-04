@@ -60,7 +60,7 @@ export function BarChartWithAxes({
         </span>
       </div>
 
-      <div className="rounded-2xl bg-[var(--surface-muted)] px-3 pt-3 pb-2.5">
+      <div className="rounded-2xl bg-[var(--surface-muted)] px-3 pt-7 pb-2.5">
         <div className="flex items-stretch">
           <div
             className={`flex w-10 shrink-0 flex-col justify-between pr-2 text-right text-[10px] leading-none text-[var(--ink-muted)] tabular-nums ${heightClass}`}
@@ -76,10 +76,16 @@ export function BarChartWithAxes({
             <div className="pointer-events-none absolute inset-x-0 bottom-0 border-b border-[var(--border)]" />
 
             <div className="relative z-10 flex h-full items-end gap-0.5 sm:gap-1">
-              {bars.map((bar) => {
+              {bars.map((bar, idx) => {
                 const norm = (bar.value - yMin) / Math.max(0.1, yTop - yMin);
                 const pct = bar.value > yMin ? Math.max(3, Math.round(norm * 100)) : 0;
                 const isActive = activeKey === bar.key;
+                const alignClass =
+                  idx <= 1
+                    ? "left-0"
+                    : idx >= bars.length - 2
+                      ? "right-0"
+                      : "left-1/2 -translate-x-1/2";
                 return (
                   <button
                     key={bar.key}
@@ -90,6 +96,13 @@ export function BarChartWithAxes({
                     onClick={() => setActiveKey((prev) => (prev === bar.key ? null : bar.key))}
                     className="group relative flex h-full flex-1 flex-col items-center justify-end focus:outline-none"
                   >
+                    {isActive && (
+                      <span
+                        className={`pointer-events-none absolute -top-6 z-20 whitespace-nowrap rounded-md bg-[var(--ink)] px-2 py-0.5 text-[10px] font-medium text-[var(--surface)] shadow-sm tabular-nums ${alignClass}`}
+                      >
+                        {bar.detailText}
+                      </span>
+                    )}
                     {bar.barValueLabel && (
                       <span className="mb-0.5 hidden text-[9px] leading-none text-[var(--ink-muted)] tabular-nums sm:block">
                         {bar.barValueLabel}

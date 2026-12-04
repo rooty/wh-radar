@@ -191,9 +191,87 @@ export async function saveIndoorReading(
   return { recoveredAfterMin: null };
 }
 
+export interface OutdoorHourlyPoint {
+  epochSec: number;
+  temp: number;
+}
+
+/**
+ * Загружает почасовую температуру на улице за последние ~48 ч из Open-Meteo (с кешем 15 мин).
+ */
+export async function fetchHourlyOutdoorTemps(
+  lat: number,
+  lon: number,
+  fetchImpl: typeof fetch = fetch,
+): Promise<OutdoorHourlyPoint[]> {
+  const rLat = Math.round(lat * 100) / 100;
+  const rLon = Math.round(lon * 100) / 100;
+  const cacheUrl = `https://cache.wh-radar.internal/v1/indoor-outdoor-temp?lat=${rLat}&lon=${rLon}`;
+  const cache =
+    typeof caches !== "undefined" ? (caches as unknown as { default?: Cache }).default : undefined;
+
+  try {
+    if (cache) {
+      const hit = await cache.match(cacheUrl);
+      if (hit) {
+        return (await hit.json()) as OutdoorHourlyPoint[];
+      }
+    }
+
+    const url =
+      `https://api.open-meteo.com/v1/forecast?latitude=${rLat}&longitude=${rLon}` +
+      `&hourly=temperature_2m&past_days=2&forecast_days=1&timezone=UTC`;
+    const res = await fetchImpl(url);
+    if (!res.ok) return [];
+    const json = (await res.json()) as {
+      hourly?: { time?: string[]; temperature_2m?: Array<number | null> };
+    };
+    const times = json.hourly?.time ?? [];
+    const temps = json.hourly?.temperature_2m ?? [];
+    const out: OutdoorHourlyPoint[] = [];
+    for (let i = 0; i < times.length; i++) {
+      const iso = times[i];
+      const temp = temps[i];
+      if (!iso || typeof temp !== "number" || !Number.isFinite(temp)) continue;
+      const ms = Date.parse(iso.endsWith("Z") ? iso : `${iso}:00Z`);
+      if (Number.isNaN(ms)) continue;
+      out.push({ epochSec: Math.floor(ms / 1000), temp: Math.round(temp * 10) / 10 });
+    }
+    if (cache && out.length > 0) {
+      await cache.put(
+        cacheUrl,
+        new Response(JSON.stringify(out), {
+          headers: { "Content-Type": "application/json", "Cache-Control": "public, max-age=900" },
+        }),
+      );
+    }
+    return out;
+  } catch {
+    return [];
+  }
+}
+
+function interpolateOutdoorTemp(series: OutdoorHourlyPoint[], targetSec: number): number | null {
+  if (series.length === 0) return null;
+  let prev: OutdoorHourlyPoint | null = null;
+  for (const pt of series) {
+    if (pt.epochSec === targetSec) return pt.temp;
+    if (pt.epochSec > targetSec) {
+      if (prev && targetSec - prev.epochSec <= 3600 && pt.epochSec - prev.epochSec <= 7200) {
+        const ratio = (targetSec - prev.epochSec) / (pt.epochSec - prev.epochSec);
+        return Math.round((prev.temp + (pt.temp - prev.temp) * ratio) * 10) / 10;
+      }
+      return pt.epochSec - targetSec <= 3600 ? pt.temp : null;
+    }
+    prev = pt;
+  }
+  return prev && targetSec - prev.epochSec <= 3600 ? prev.temp : null;
+}
+
 export async function listIndoorDevices(
   db: D1Database,
   nowSec = Math.floor(Date.now() / 1000),
+  outdoorHourly: OutdoorHourlyPoint[] = [],
 ): Promise<IndoorDeviceDTO[]> {
   const since24h = nowSec - 24 * 3600;
   const [latestRes, statsRes, bucketsRes] = await Promise.all([
@@ -253,11 +331,13 @@ export async function listIndoorDevices(
   const historyMap = new Map<string, IndoorHistoryPoint[]>();
   for (const b of bucketsRes.results) {
     const arr = historyMap.get(b.device_id) ?? [];
+    const outdoorTemp = interpolateOutdoorTemp(outdoorHourly, b.bucket);
     arr.push({
       recordedAt: b.bucket,
       temperature: b.temperature,
       humidity: b.humidity,
       pm25: b.pm25,
+      ...(outdoorTemp !== null ? { outdoorTemp } : {}),
     });
     historyMap.set(b.device_id, arr);
   }

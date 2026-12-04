@@ -22,7 +22,7 @@ export function HomeEnergySummaryStrip({
   onOpenHome,
 }: HomeEnergySummaryStripProps) {
   const { t } = useTranslation();
-  const indoorQuery = useIndoorQuery();
+  const indoorQuery = useIndoorQuery(lat, lon);
   const energyQuery = useEnergyQuery(lat, lon);
 
   const device = indoorQuery.data?.latest ?? null;

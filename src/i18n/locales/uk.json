@@ -189,6 +189,8 @@
     "preFilter": "преф.",
     "vsOutside": "від вулиці",
     "outdoorPm": "вулиця {{val}}",
+    "outdoorTempAtTime": "вулиця {{val}}",
+    "tempHint": "Наведіть на стовпець, щоб побачити температуру надворі",
     "level": {
       "good": "Повітря чисте",
       "moderate": "Помірно",

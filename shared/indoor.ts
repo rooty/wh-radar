@@ -104,6 +104,7 @@ export interface IndoorHistoryPoint {
   temperature: number | null;
   humidity: number | null;
   pm25: number | null;
+  outdoorTemp?: number | null;
 }
 
 export interface IndoorDeviceDTO extends IndoorSensorReading {

@@ -26,13 +26,19 @@ export function useEnergyQuery(lat?: number, lon?: number) {
   });
 }
 
-export function useIndoorQuery() {
+export function useIndoorQuery(lat?: number, lon?: number) {
+  const hasCoords =
+    typeof lat === "number" && Number.isFinite(lat) && typeof lon === "number" && Number.isFinite(lon);
+  const roundedLat = hasCoords ? Math.round(lat * 100) / 100 : null;
+  const roundedLon = hasCoords ? Math.round(lon * 100) / 100 : null;
+
   return useQuery<IndoorApiResponse>({
-    queryKey: ["indoor"],
+    queryKey: ["indoor", roundedLat, roundedLon],
     staleTime: 60 * 1000,
     refetchInterval: 2 * 60 * 1000,
     queryFn: async () => {
-      const res = await fetch("/api/indoor");
+      const qs = hasCoords ? `?lat=${lat}&lon=${lon}` : "";
+      const res = await fetch(`/api/indoor${qs}`);
       if (!res.ok) {
         throw new Error(`Indoor error: ${res.status}`);
       }

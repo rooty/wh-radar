@@ -253,6 +253,8 @@ export default function App() {
             <IndoorAirCard
               units={units}
               timeFormat={timeFormat}
+              lat={activeLocation.lat}
+              lon={activeLocation.lon}
               outdoorTemp={forecastQuery.data?.current.temperature ?? null}
               outdoorPm25={forecastQuery.data?.airQuality?.pm25 ?? null}
               onOpenAlerts={() => setTab("alerts")}

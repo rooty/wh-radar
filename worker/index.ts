@@ -77,7 +77,7 @@ export function createApp(deps: AppDeps = {}) {
   app.route("/", createUserRoutes());
   app.route("/", createTelegramRoutes(deps.telegram));
   app.route("/", createAlertRoutes(deps.telegram));
-  app.route("/", createIndoorRoutes(deps.telegram));
+  app.route("/", createIndoorRoutes({ ...deps.telegram, weatherFetchImpl: deps.weather?.fetchImpl }));
   app.route("/", createTauronRoutes(deps.weather));
 
   app.notFound((c) => c.json({ error: "not_found" }, 404));
