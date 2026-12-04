@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { createApp } from "../index";
+import { getTauronMorningReportForBot } from "../services/tauron";
 import { createTestD1 } from "../test/mockD1";
 import type { Env } from "../env";
 
@@ -72,5 +73,17 @@ describe("energy routes (Tauron)", () => {
       { hour: "00:00", consumed: 0.6, produced: 0 },
       { hour: "01:00", consumed: 0.9, produced: 0 },
     ]);
+
+    const morningWithYesterday = await getTauronMorningReportForBot(db, "2026-12-02");
+    expect(morningWithYesterday).toEqual({
+      yesterday: { date: "2026-12-01", consumed: 1.5, produced: 0 },
+      month: { ym: "2026-12", consumed: 1.5, produced: 0 },
+    });
+
+    const morningWithoutYesterday = await getTauronMorningReportForBot(db, "2026-12-04");
+    expect(morningWithoutYesterday).toEqual({
+      yesterday: null,
+      month: { ym: "2026-12", consumed: 1.5, produced: 0 },
+    });
   });
 });

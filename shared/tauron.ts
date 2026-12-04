@@ -41,6 +41,11 @@ export interface TauronSummaryDTO {
   lastTs: string | null;
 }
 
+export interface TauronMorningReport {
+  yesterday: { date: string; consumed: number; produced: number } | null;
+  month: { ym: string; consumed: number; produced: number } | null;
+}
+
 function asFiniteNum(v: unknown): number | null {
   if (v === null || v === undefined || v === "") return null;
   if (typeof v === "number" && Number.isFinite(v) && v >= 0 && v <= 100_000) {

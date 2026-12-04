@@ -1,6 +1,7 @@
 import { formatBotCommandLines } from "./botCommands";
 import type { Lang } from "./i18n";
 import type { IndoorDeviceDTO } from "./indoor";
+import type { TauronMorningReport } from "./tauron";
 import { formatPrecip, formatPressure, formatTemp, formatWind, formatWindDirection } from "./units";
 import type { ForecastData, Units } from "./weather";
 import { describeWmoCode } from "./wmo";
@@ -161,21 +162,34 @@ export function formatBotIndoorLine(
   return `${INDOOR_TITLE[lang](indoor.roomName)} ${parts.join(" · ")}`;
 }
 
-const ENERGY_UNIT: Record<Lang, string> = {
-  ru: "кВт·ч",
-  en: "kWh",
-  uk: "кВт·год",
-  pl: "kWh",
+const ENERGY_LABELS: Record<
+  Lang,
+  { unit: string; yesterday: (d: string) => string; month: (ym: string) => string }
+> = {
+  ru: { unit: "кВт·ч", yesterday: (d) => `вчера (${d})`, month: (ym) => `месяц (${ym})` },
+  en: { unit: "kWh", yesterday: (d) => `yesterday (${d})`, month: (ym) => `month (${ym})` },
+  uk: { unit: "кВт·год", yesterday: (d) => `вчора (${d})`, month: (ym) => `місяць (${ym})` },
+  pl: { unit: "kWh", yesterday: (d) => `wczoraj (${d})`, month: (ym) => `miesiąc (${ym})` },
 };
 
-export function formatBotTauronLine(
-  day: { date: string; consumed: number; produced: number },
-  lang: Lang,
-): string {
-  const [, m, d] = day.date.split("-");
-  const shortDate = d && m ? `${d}.${m}` : day.date;
-  const prod = day.produced > 0 ? ` (+${day.produced.toFixed(1)})` : "";
-  return `⚡ <b>Tauron (${shortDate}):</b> ${day.consumed.toFixed(1)} ${ENERGY_UNIT[lang]}${prod}`;
+export function formatBotTauronLine(report: TauronMorningReport, lang: Lang): string {
+  const lbl = ENERGY_LABELS[lang];
+  const parts: string[] = [];
+
+  if (report.yesterday) {
+    const [, m, d] = report.yesterday.date.split("-");
+    const shortDate = d && m ? `${d}.${m}` : report.yesterday.date;
+    const prod = report.yesterday.produced > 0 ? ` (+${report.yesterday.produced.toFixed(1)})` : "";
+    parts.push(`${lbl.yesterday(shortDate)} — ${report.yesterday.consumed.toFixed(1)} ${lbl.unit}${prod}`);
+  }
+  if (report.month) {
+    const [y, m] = report.month.ym.split("-");
+    const shortYm = y && m ? `${m}.${y}` : report.month.ym;
+    const prod = report.month.produced > 0 ? ` (+${report.month.produced.toFixed(1)})` : "";
+    parts.push(`${lbl.month(shortYm)} — ${report.month.consumed.toFixed(1)} ${lbl.unit}${prod}`);
+  }
+
+  return `⚡ <b>Tauron:</b> ${parts.join(" · ")}`;
 }
 
 export function formatBotNow(

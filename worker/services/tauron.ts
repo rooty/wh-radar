@@ -1,4 +1,4 @@
-import type { TauronIngestPayload, TauronSummaryDTO } from "../../shared/tauron";
+import type { TauronIngestPayload, TauronMorningReport, TauronSummaryDTO } from "../../shared/tauron";
 
 interface TotalRow {
   total_rows: number;
@@ -193,35 +193,61 @@ export async function getTauronSummary(
   };
 }
 
-export async function getRecentTauronDayForBot(
+function shiftIsoDay(isoDate: string, deltaDays: number): string {
+  const ms = Date.parse(`${isoDate}T12:00:00Z`);
+  if (Number.isNaN(ms)) return isoDate;
+  return new Date(ms + deltaDays * 24 * 3600 * 1000).toISOString().slice(0, 10);
+}
+
+interface AggregateRow {
+  consumed: number | null;
+  produced: number | null;
+  cnt: number;
+}
+
+export async function getTauronMorningReportForBot(
   db: D1Database,
+  localTodayIso: string,
   site = "default",
-): Promise<{ date: string; consumed: number; produced: number } | null> {
+): Promise<TauronMorningReport | null> {
   try {
-    const row = await db
-      .prepare(
-        `SELECT substr(ts, 1, 10) as day,
-                SUM(COALESCE(consumed, 0)) as consumed,
-                SUM(COALESCE(produced, 0)) as produced
-         FROM tauron_readings
-         WHERE site = ?
-         GROUP BY day
-         ORDER BY day DESC
-         LIMIT 1`,
-      )
-      .bind(site)
-      .first<DailyRow>();
-    if (!row?.day) return null;
-    // Показываем в сводке, только если последний день не старше 4 дней
-    const rowDateMs = Date.parse(`${row.day}T12:00:00Z`);
-    if (Number.isNaN(rowDateMs) || Date.now() - rowDateMs > 4 * 24 * 3600 * 1000) {
-      return null;
-    }
-    return {
-      date: row.day,
-      consumed: roundKwh(row.consumed),
-      produced: roundKwh(row.produced),
-    };
+    const yesterdayIso = shiftIsoDay(localTodayIso, -1);
+    const currentYm = localTodayIso.slice(0, 7);
+
+    const [yRow, mRow] = await Promise.all([
+      db
+        .prepare(
+          `SELECT SUM(COALESCE(consumed, 0)) as consumed,
+                  SUM(COALESCE(produced, 0)) as produced,
+                  COUNT(*) as cnt
+           FROM tauron_readings
+           WHERE site = ? AND substr(ts, 1, 10) = ?`,
+        )
+        .bind(site, yesterdayIso)
+        .first<AggregateRow>(),
+      db
+        .prepare(
+          `SELECT SUM(COALESCE(consumed, 0)) as consumed,
+                  SUM(COALESCE(produced, 0)) as produced,
+                  COUNT(*) as cnt
+           FROM tauron_readings
+           WHERE site = ? AND substr(ts, 1, 7) = ?`,
+        )
+        .bind(site, currentYm)
+        .first<AggregateRow>(),
+    ]);
+
+    const yesterday =
+      yRow && yRow.cnt > 0
+        ? { date: yesterdayIso, consumed: roundKwh(yRow.consumed), produced: roundKwh(yRow.produced) }
+        : null;
+    const month =
+      mRow && mRow.cnt > 0
+        ? { ym: currentYm, consumed: roundKwh(mRow.consumed), produced: roundKwh(mRow.produced) }
+        : null;
+
+    if (!yesterday && !month) return null;
+    return { yesterday, month };
   } catch {
     return null;
   }

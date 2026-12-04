@@ -118,9 +118,25 @@ describe("botI18n formatters", () => {
     expect(out).toContain("PM2.5 2 µg/m³");
   });
 
-  it("formats Tauron daily energy summary line", () => {
-    expect(formatBotTauronLine({ date: "2026-12-01", consumed: 14.23, produced: 0 }, "ru")).toBe(
-      "⚡ <b>Tauron (01.12):</b> 14.2 кВт·ч",
-    );
+  it("formats Tauron daily energy summary line with yesterday and month", () => {
+    expect(
+      formatBotTauronLine(
+        {
+          yesterday: { date: "2026-12-03", consumed: 30.79, produced: 0 },
+          month: { ym: "2026-12", consumed: 88.34, produced: 0 },
+        },
+        "ru",
+      ),
+    ).toBe("⚡ <b>Tauron:</b> вчера (03.12) — 30.8 кВт·ч · месяц (12.2026) — 88.3 кВт·ч");
+
+    expect(
+      formatBotTauronLine(
+        {
+          yesterday: null,
+          month: { ym: "2026-12", consumed: 88.34, produced: 0 },
+        },
+        "uk",
+      ),
+    ).toBe("⚡ <b>Tauron:</b> місяць (12.2026) — 88.3 кВт·год");
   });
 });

@@ -8,7 +8,7 @@ import type { Env } from "../env";
 import { generateDailySummary } from "./aiSummary";
 import { markTelegramBlocked } from "./db";
 import { getFreshIndoorForBot } from "./indoor";
-import { getRecentTauronDayForBot } from "./tauron";
+import { getTauronMorningReportForBot } from "./tauron";
 import { sendTelegramMessage } from "./telegram";
 import { fetchForecast, roundCoord } from "./weather";
 
@@ -443,13 +443,16 @@ export async function runScheduledAlerts(
     grouped.set(groupKey, existing);
   }
 
-  const hasDailySummary = Array.from(grouped.values()).some((g) =>
+  const dailyGroup = Array.from(grouped.values()).find((g) =>
     g.items.some((item) => item.type === "daily_summary"),
   );
-  const [freshIndoor, recentTauron] = hasDailySummary
+  const localTodayIso = dailyGroup
+    ? getLocalDateTimeParts(nowMs, dailyGroup.forecast.location.utcOffsetSeconds).date
+    : "";
+  const [freshIndoor, recentTauron] = dailyGroup
     ? await Promise.all([
         getFreshIndoorForBot(env.DB, Math.floor(nowMs / 1000)),
-        getRecentTauronDayForBot(env.DB),
+        getTauronMorningReportForBot(env.DB, localTodayIso),
       ])
     : [null, null];
 
