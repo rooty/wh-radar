@@ -1,5 +1,10 @@
 import { describe, expect, it } from "vitest";
-import { computeBillingCycleDates, estimateTauronCostPln, normalizeTauronIngest } from "./tauron";
+import {
+  computeBillingCycleDates,
+  computeTempCorrelation,
+  estimateTauronCostPln,
+  normalizeTauronIngest,
+} from "./tauron";
 
 describe("estimateTauronCostPln", () => {
   it("matches Tauron G11 2-month invoice (670 kWh -> ~765.72 zł)", () => {
@@ -20,6 +25,19 @@ describe("estimateTauronCostPln", () => {
       daysElapsed: 52,
       daysTotal: 61,
     });
+  });
+
+  it("computes negative slope when consumption increases on colder days", () => {
+    const corr = computeTempCorrelation([
+      { date: "2026-12-01", consumed: 20, produced: 0, avgTempC: 5 },
+      { date: "2026-12-02", consumed: 25, produced: 0, avgTempC: 2.5 },
+      { date: "2026-12-03", consumed: 30, produced: 0, avgTempC: 0 },
+      { date: "2026-12-04", consumed: 35, produced: 0, avgTempC: -2.5 },
+    ]);
+    expect(corr).not.toBeNull();
+    expect(corr?.slopeKwhPerDegC).toBeCloseTo(-2, 1);
+    expect(corr?.coldAvgKwh).toBe(32.5);
+    expect(corr?.mildAvgKwh).toBe(22.5);
   });
 });
 

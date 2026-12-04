@@ -205,6 +205,7 @@ describe("indoor routes", () => {
           humidity: 50,
           pm25: 3,
           powerOn: true,
+          hostHealth: { cpuTempC: 44.5, uptimeSec: 864000, diskFreePct: 71, load1m: 0.25 },
         }),
       },
       env,
@@ -212,5 +213,18 @@ describe("indoor routes", () => {
     expect(recoveryRes.status).toBe(200);
     expect(sentMessages).toHaveLength(1);
     expect(sentMessages[0]?.text).toContain("восстановлены");
+
+    const latestAfter = (await (await app.request("/api/indoor", undefined, env)).json()) as {
+      latest: { hostHealth?: { cpuTempC: number; diskFreePct: number } | null } | null;
+    };
+    expect(latestAfter.latest?.hostHealth?.cpuTempC).toBe(44.5);
+    expect(latestAfter.latest?.hostHealth?.diskFreePct).toBe(71);
+
+    const csvRes = await app.request("/api/indoor/export", undefined, env);
+    expect(csvRes.status).toBe(200);
+    expect(csvRes.headers.get("Content-Type")).toContain("text/csv");
+    const csvText = await csvRes.text();
+    expect(csvText).toContain("recorded_at_iso,device_id,temperature_c");
+    expect(csvText).toContain("amf870-bedroom,22,50,3");
   });
 });

@@ -2,8 +2,11 @@ import { Hono } from "hono";
 import { normalizeLang } from "../../shared/i18n";
 import type { Env } from "../env";
 import { reverseGeocode, searchCities } from "../services/geocode";
-import { generateDailySummary } from "../services/aiSummary";
+import { generateDailySummary, type HomeBriefingContext } from "../services/aiSummary";
+import { getLocalDateTimeParts } from "../services/alerts";
+import { getFreshIndoorForBot } from "../services/indoor";
 import { fetchRadarMetadata } from "../services/radar";
+import { getTauronMorningReportForBot } from "../services/tauron";
 import { fetchForecast, parseCoordinates, WeatherUpstreamError } from "../services/weather";
 
 export interface WeatherRouteDeps {
@@ -96,8 +99,32 @@ export function createWeatherRoutes(deps: WeatherRouteDeps = {}) {
       const { data: forecast } = await fetchForecast(coords.lat, coords.lon, {
         fetchImpl: deps.fetchImpl,
       });
+      let homeContext: HomeBriefingContext | null = null;
+      if (c.env?.DB) {
+        const localTodayIso = getLocalDateTimeParts(
+          Date.now(),
+          forecast.location.utcOffsetSeconds,
+        ).date;
+        const [indoor, tauron] = await Promise.all([
+          getFreshIndoorForBot(c.env.DB),
+          getTauronMorningReportForBot(c.env.DB, localTodayIso),
+        ]);
+        if (indoor || tauron) {
+          homeContext = {
+            roomName: indoor?.roomName ?? "Home",
+            tempC: indoor?.temperature ?? null,
+            humidity: indoor?.humidity ?? null,
+            pm25: indoor?.pm25 ?? null,
+            stale: indoor?.stale ?? true,
+            tauronLatestDate: tauron?.yesterday?.date ?? null,
+            tauronLatestKwh: tauron?.yesterday?.consumed ?? null,
+            tauronMonthKwh: tauron?.month?.consumed ?? null,
+          };
+        }
+      }
       const result = await generateDailySummary(forecast, name, lang, units, c.env, {
         fetchImpl: deps.fetchImpl,
+        homeContext,
       });
       c.header("Cache-Control", "public, max-age=600");
       return c.json(result);

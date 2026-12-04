@@ -134,7 +134,8 @@
     "autoBadge": "Auto",
     "clothingTitle": "Jak się ubrać na dzień",
     "gardenWeekTitle": "Ogród na tydzień",
-    "allergensTitle": "Pył i alergeny"
+    "allergensTitle": "Pył i alergeny",
+    "homeEnergyTitle": "Dom i energia"
   },
   "nowcast": {
     "title": "Opady na 2 godziny (co 15 min)",
@@ -227,7 +228,10 @@
       "linkRequired": "Połącz Telegrama, aby sterować urządzeniem",
       "linkBtn": "Połącz Telegram"
     },
-    "history24h": "Dynamika 24h"
+    "history24h": "Dynamika 24h",
+    "exportCsv": "CSV",
+    "piHost": "Raspberry Pi",
+    "piDiskFree": "dysk {{pct}}%"
   },
   "energy": {
     "title": "Energia elektryczna",
@@ -240,6 +244,10 @@
     "yoy": "Do {{ym}}: {{diff}}",
     "cycleTitle": "Okres {{from}}–{{to}}",
     "cycleProgress": "{{elapsed}}/{{total}} dn.",
+    "cycleForecast": "Prognoza okresu: ~{{kwh}} ({{pln}} zł)",
+    "tempSlopeCold": "−1°C na zewnątrz ≈ +{{kwh}} kWh (~{{pln}} zł/dz.)",
+    "tempSlopeSplit": "<2°C: {{cold}} vs ≥2°C: {{mild}}",
+    "exportCsv": "CSV",
     "prevMonth": "poprz. {{val}}",
     "prevMonthCost": "poprz. ~{{val}} zł",
     "tariff": "G11 · Taryfa",

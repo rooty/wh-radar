@@ -2,7 +2,12 @@ import { Hono } from "hono";
 import { normalizeTauronIngest } from "../../shared/tauron";
 import type { Env } from "../env";
 import { verifyWebhookSecret } from "../services/session";
-import { fetchDailyMeanTemps, getTauronSummary, upsertTauronReadings } from "../services/tauron";
+import {
+  buildTauronCsv,
+  fetchDailyMeanTemps,
+  getTauronSummary,
+  upsertTauronReadings,
+} from "../services/tauron";
 import { parseCoordinates } from "../services/weather";
 
 export function createTauronRoutes(deps: { fetchImpl?: typeof fetch } = {}) {
@@ -18,6 +23,24 @@ export function createTauronRoutes(deps: { fetchImpl?: typeof fetch } = {}) {
     const summary = await getTauronSummary(c.env.DB, site, temps);
     c.header("Cache-Control", "no-store");
     return c.json(summary);
+  });
+
+  router.get("/energy/export", async (c) => {
+    const site = (c.req.query("site") ?? "default").trim() || "default";
+    const daysParam = Number(c.req.query("days") ?? 90);
+    const csv = await buildTauronCsv(
+      c.env.DB,
+      site,
+      Number.isFinite(daysParam) ? daysParam : 90,
+    );
+    return new Response(csv, {
+      status: 200,
+      headers: {
+        "Content-Type": "text/csv; charset=utf-8",
+        "Content-Disposition": `attachment; filename="tauron-g11-${site}.csv"`,
+        "Cache-Control": "no-store",
+      },
+    });
   });
 
   router.post("/energy", async (c) => {

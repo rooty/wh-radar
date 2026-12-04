@@ -60,8 +60,18 @@ export interface TauronBillingCycle {
   to: string; // YYYY-MM-DD
   consumed: number;
   estimatedPln: number;
+  projectedKwh: number;
+  projectedPln: number;
   daysElapsed: number;
   daysTotal: number;
+}
+
+export interface TauronTempCorrelation {
+  sampleDays: number;
+  slopeKwhPerDegC: number | null;
+  coldAvgKwh: number | null;
+  mildAvgKwh: number | null;
+  avgTempC: number | null;
 }
 
 export interface TauronYoyComparison {
@@ -84,6 +94,7 @@ export interface TauronSummaryDTO {
   monthForecastPln: number;
   yoy: TauronYoyComparison | null;
   billingCycle: TauronBillingCycle | null;
+  tempCorrelation: TauronTempCorrelation | null;
   dailySeries: TauronDailyPoint[]; // до 14 последних дней по возрастанию даты
   monthlySeries: TauronMonthlyPoint[]; // до 13 последних месяцев по возрастанию
   currentMonthConsumed: number;
@@ -93,6 +104,43 @@ export interface TauronSummaryDTO {
   totalRows: number;
   firstTs: string | null;
   lastTs: string | null;
+}
+
+export function computeTempCorrelation(
+  dailySeries: TauronDailyPoint[],
+): TauronTempCorrelation | null {
+  const pts = dailySeries.filter(
+    (d): d is TauronDailyPoint & { avgTempC: number } =>
+      typeof d.avgTempC === "number" && Number.isFinite(d.avgTempC) && d.consumed > 0,
+  );
+  if (pts.length < 4) return null;
+
+  const avgT = pts.reduce((s, p) => s + p.avgTempC, 0) / pts.length;
+  const avgK = pts.reduce((s, p) => s + p.consumed, 0) / pts.length;
+
+  let num = 0;
+  let den = 0;
+  for (const p of pts) {
+    const dt = p.avgTempC - avgT;
+    num += dt * (p.consumed - avgK);
+    den += dt * dt;
+  }
+  const slopeKwhPerDegC = den > 0.5 ? Math.round((num / den) * 100) / 100 : null;
+
+  const cold = pts.filter((p) => p.avgTempC < 2);
+  const mild = pts.filter((p) => p.avgTempC >= 2);
+  const coldAvgKwh =
+    cold.length > 0 ? Math.round((cold.reduce((s, p) => s + p.consumed, 0) / cold.length) * 10) / 10 : null;
+  const mildAvgKwh =
+    mild.length > 0 ? Math.round((mild.reduce((s, p) => s + p.consumed, 0) / mild.length) * 10) / 10 : null;
+
+  return {
+    sampleDays: pts.length,
+    slopeKwhPerDegC,
+    coldAvgKwh,
+    mildAvgKwh,
+    avgTempC: Math.round(avgT * 10) / 10,
+  };
 }
 
 /**

@@ -6,10 +6,22 @@ import type { Env } from "../env";
 import { getDefaultCache, readJsonCache, writeJsonCache, type CacheAdapter } from "./cache";
 import { roundCoord } from "./weather";
 
+export interface HomeBriefingContext {
+  roomName: string;
+  tempC: number | null;
+  humidity: number | null;
+  pm25: number | null;
+  stale: boolean;
+  tauronLatestDate: string | null;
+  tauronLatestKwh: number | null;
+  tauronMonthKwh: number | null;
+}
+
 export interface SummarySections {
   dayClothing: string;
   weekGarden: string;
   airAllergens: string;
+  homeEnergy?: string;
 }
 
 export interface DailySummaryResult {
@@ -243,7 +255,62 @@ export function buildDeterministicSections(
   };
 }
 
-function buildPrompt(forecast: ForecastData, cityName: string, lang: Lang, units: Units): string {
+function formatHomeEnergyFallback(
+  homeContext: HomeBriefingContext | null | undefined,
+  lang: Lang,
+  units: Units,
+): string | undefined {
+  if (!homeContext) return undefined;
+  const parts: string[] = [];
+  if (homeContext.tempC !== null && !homeContext.stale) {
+    const tStr = formatTemp(homeContext.tempC, units);
+    const hStr = homeContext.humidity !== null ? `, ${Math.round(homeContext.humidity)}%` : "";
+    const pmStr = homeContext.pm25 !== null ? `, PM2.5 ${homeContext.pm25} µg/m³` : "";
+    const dryNote =
+      homeContext.humidity !== null && homeContext.humidity < 35
+        ? ({
+            ru: " — воздух суховат",
+            en: " — air feels dry",
+            uk: " — повітря сухувате",
+            pl: " — powietrze jest suche",
+          })[lang]
+        : "";
+    parts.push(
+      ({
+        ru: `Дома (${homeContext.roomName}): ${tStr}${hStr}${pmStr}${dryNote}.`,
+        en: `Indoor (${homeContext.roomName}): ${tStr}${hStr}${pmStr}${dryNote}.`,
+        uk: `Вдома (${homeContext.roomName}): ${tStr}${hStr}${pmStr}${dryNote}.`,
+        pl: `W domu (${homeContext.roomName}): ${tStr}${hStr}${pmStr}${dryNote}.`,
+      })[lang],
+    );
+  }
+  if (homeContext.tauronLatestKwh !== null && homeContext.tauronLatestDate) {
+    const dShort = `${homeContext.tauronLatestDate.slice(8, 10)}.${homeContext.tauronLatestDate.slice(5, 7)}`;
+    const unitLbl = lang === "ru" ? "кВт·ч" : lang === "uk" ? "кВт·год" : "kWh";
+    const dayStr = `${homeContext.tauronLatestKwh.toFixed(1)} ${unitLbl}`;
+    const monStr =
+      homeContext.tauronMonthKwh !== null
+        ? `, ${lang === "ru" ? "месяц" : lang === "uk" ? "місяць" : lang === "pl" ? "miesiąc" : "month"} ${homeContext.tauronMonthKwh.toFixed(0)} ${unitLbl}`
+        : "";
+    parts.push(
+      ({
+        ru: `Tauron за ${dShort}: ${dayStr}${monStr}.`,
+        en: `Tauron (${dShort}): ${dayStr}${monStr}.`,
+        uk: `Tauron за ${dShort}: ${dayStr}${monStr}.`,
+        pl: `Tauron (${dShort}): ${dayStr}${monStr}.`,
+      })[lang],
+    );
+  }
+  return parts.length > 0 ? parts.join(" ") : undefined;
+}
+
+function buildPrompt(
+  forecast: ForecastData,
+  cityName: string,
+  lang: Lang,
+  units: Units,
+  homeContext?: HomeBriefingContext | null,
+): string {
   const today = forecast.daily[0];
   const week = forecast.daily.slice(0, 7);
   const wmo = describeWmoCode(forecast.current.weatherCode, lang, forecast.current.isDay);
@@ -278,13 +345,34 @@ function buildPrompt(forecast: ForecastData, cityName: string, lang: Lang, units
       pm10: forecast.airQuality?.pm10 ?? null,
       pollen: forecast.airQuality?.pollen ?? null,
     },
+    ...(homeContext
+      ? {
+          homeAndEnergy: {
+            room: homeContext.roomName,
+            indoorTemp: homeContext.tempC !== null ? formatTemp(homeContext.tempC, units) : null,
+            indoorHumidityPct: homeContext.humidity,
+            indoorPm25: homeContext.pm25,
+            tauronLastDayKwh: homeContext.tauronLatestKwh,
+            tauronMonthKwh: homeContext.tauronMonthKwh,
+          },
+        }
+      : {}),
   };
 
-  return [
-    `Return ONLY a valid JSON object (no markdown, no code fences) with 3 concise string fields in ${LANG_NAME[lang]}:`,
+  const fields = [
     `1. "dayClothing": 1-2 sentences on today's weather and how to dress. Mention umbrella ONLY if next12hMaxPrecipProbPct >= 40.`,
     `2. "weekGarden": 1-2 sentences for gardening/farming over the next 7 days (frost risk, soil temp/moisture, rain/watering).`,
     `3. "airAllergens": 1-2 sentences on dust (PM2.5/PM10), air quality (AQI), and pollen/allergens today.`,
+  ];
+  if (homeContext) {
+    fields.push(
+      `4. "homeEnergy": 1 concise sentence summarizing indoor climate comfort and recent electricity consumption from facts.homeAndEnergy.`,
+    );
+  }
+
+  return [
+    `Return ONLY a valid JSON object (no markdown, no code fences) with ${homeContext ? 4 : 3} concise string fields in ${LANG_NAME[lang]}:`,
+    ...fields,
     `Facts=${JSON.stringify(facts)}`,
   ].join("\n");
 }
@@ -323,6 +411,10 @@ function parseSections(rawText: string, fallback: SummarySections): SummarySecti
     const dayClothing = typeof parsed.dayClothing === "string" && parsed.dayClothing.trim() ? parsed.dayClothing.trim() : null;
     const weekGarden = typeof parsed.weekGarden === "string" && parsed.weekGarden.trim() ? parsed.weekGarden.trim() : null;
     const airAllergens = typeof parsed.airAllergens === "string" && parsed.airAllergens.trim() ? parsed.airAllergens.trim() : null;
+    const homeEnergy =
+      typeof parsed.homeEnergy === "string" && parsed.homeEnergy.trim()
+        ? parsed.homeEnergy.trim()
+        : fallback.homeEnergy;
 
     if (!dayClothing && !weekGarden && !airAllergens) return null;
 
@@ -330,6 +422,7 @@ function parseSections(rawText: string, fallback: SummarySections): SummarySecti
       dayClothing: dayClothing ?? fallback.dayClothing,
       weekGarden: weekGarden ?? fallback.weekGarden,
       airAllergens: airAllergens ?? fallback.airAllergens,
+      ...(homeEnergy ? { homeEnergy } : {}),
     };
   } catch {
     return null;
@@ -342,20 +435,30 @@ export async function generateDailySummary(
   lang: Lang,
   units: Units,
   env: Env,
-  opts: { fetchImpl?: typeof fetch; cache?: CacheAdapter } = {},
+  opts: {
+    fetchImpl?: typeof fetch;
+    cache?: CacheAdapter;
+    homeContext?: HomeBriefingContext | null;
+  } = {},
 ): Promise<DailySummaryResult> {
-  const { fetchImpl = fetch, cache = getDefaultCache() } = opts;
+  const { fetchImpl = fetch, cache = getDefaultCache(), homeContext = null } = opts;
   const rLat = roundCoord(forecast.location.lat, 2);
   const rLon = roundCoord(forecast.location.lon, 2);
   const hourBucket = forecast.current.time.slice(0, 13);
   const providerTag = env.AI ? `cf:${env.AI_MODEL || "fast"}` : env.AI_API_BASE_URL ? "oai" : "tpl";
-  const cacheKey = `https://cache.wh-radar.internal/v3/summary?lat=${rLat}&lon=${rLon}&lang=${lang}&u=${units}&h=${encodeURIComponent(hourBucket)}&p=${encodeURIComponent(providerTag)}`;
+  const homeTag = homeContext ? `:${Math.round(homeContext.tempC ?? 0)}:${Math.round(homeContext.tauronLatestKwh ?? 0)}` : "";
+  const cacheKey = `https://cache.wh-radar.internal/v4/summary?lat=${rLat}&lon=${rLon}&lang=${lang}&u=${units}&h=${encodeURIComponent(hourBucket)}&p=${encodeURIComponent(providerTag + homeTag)}`;
 
   const cached = await readJsonCache<DailySummaryResult>(cache, cacheKey);
   if (cached) return cached;
 
-  const fallbackSections = buildDeterministicSections(forecast, lang, units);
-  const prompt = buildPrompt(forecast, cityName, lang, units);
+  const baseFallback = buildDeterministicSections(forecast, lang, units);
+  const homeFallback = formatHomeEnergyFallback(homeContext, lang, units);
+  const fallbackSections: SummarySections = {
+    ...baseFallback,
+    ...(homeFallback ? { homeEnergy: homeFallback } : {}),
+  };
+  const prompt = buildPrompt(forecast, cityName, lang, units, homeContext);
   let result: DailySummaryResult | null = null;
 
   if (env.AI) {

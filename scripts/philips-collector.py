@@ -16,12 +16,61 @@ import argparse
 import asyncio
 import json
 import os
+import shutil
 import sys
 import time
 import urllib.error
 import urllib.request
 from pathlib import Path
 from typing import Any
+
+
+def read_host_health() -> dict[str, Any] | None:
+    cpu_temp: float | None = None
+    uptime_sec: int | None = None
+    disk_free_pct: int | None = None
+    load_1m: float | None = None
+
+    thermal = Path("/sys/class/thermal/thermal_zone0/temp")
+    try:
+        if thermal.exists():
+            raw = float(thermal.read_text(encoding="utf-8").strip())
+            cpu_temp = round(raw / 1000.0 if raw > 200 else raw, 1)
+    except (OSError, ValueError):
+        pass
+
+    uptime_path = Path("/proc/uptime")
+    try:
+        if uptime_path.exists():
+            first = uptime_path.read_text(encoding="utf-8").split()[0]
+            uptime_sec = max(0, int(float(first)))
+    except (OSError, ValueError, IndexError):
+        pass
+
+    try:
+        if hasattr(os, "getloadavg"):
+            load_1m = round(os.getloadavg()[0], 2)
+    except OSError:
+        pass
+
+    try:
+        usage = shutil.disk_usage("/")
+        if usage.total > 0:
+            disk_free_pct = max(0, min(100, round((usage.free / usage.total) * 100)))
+    except OSError:
+        pass
+
+    data = {
+        k: v
+        for k, v in (
+            ("cpuTempC", cpu_temp),
+            ("uptimeSec", uptime_sec),
+            ("diskFreePct", disk_free_pct),
+            ("load1m", load_1m),
+        )
+        if v is not None
+    }
+    return data or None
 
 
 async def _shutdown_client(client: Any) -> None:
@@ -113,6 +162,9 @@ def resolve_secret(args: argparse.Namespace) -> str:
 
 async def push_telemetry(host: str, url: str, secret: str, timeout: float, dry_run: bool) -> str | None:
     status = await fetch_philips_status(host, timeout=timeout)
+    host_health = read_host_health()
+    if host_health:
+        status = {**status, "hostHealth": host_health}
     if dry_run:
         print(json.dumps(status, ensure_ascii=False, indent=2))
         return None

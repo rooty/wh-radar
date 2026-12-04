@@ -1,5 +1,7 @@
 import { useQuery } from "@tanstack/react-query";
 import {
+  Cpu,
+  Download,
   Droplets,
   Flame,
   Flower2,
@@ -228,6 +230,14 @@ export function IndoorAirCard({
                   {device.stale ? `${t("indoor.stale")} · ` : ""}
                   {formatEpochClock(device.recordedAt, timeFormat)}
                 </span>
+                <a
+                  href="/api/indoor/export"
+                  download
+                  className="inline-flex items-center gap-1 rounded-lg border border-[var(--border)] bg-[var(--surface-muted)] px-2 py-0.5 font-medium text-[var(--ink-muted)] transition-colors hover:border-[var(--accent)] hover:text-[var(--ink)]"
+                >
+                  <Download className="h-3 w-3" aria-hidden="true" />
+                  {t("indoor.exportCsv")}
+                </a>
               </div>
             </div>
 
@@ -554,6 +564,48 @@ export function IndoorAirCard({
                       {t("indoor.tempHint")}
                     </p>
                   )}
+              </div>
+            )}
+
+            {device.hostHealth && (
+              <div className="mt-3 flex flex-wrap items-center gap-2 border-t border-[var(--border)]/60 pt-2.5 text-[11px] text-[var(--ink-muted)] tabular-nums">
+                <span className="inline-flex items-center gap-1 font-medium">
+                  <Cpu className="h-3 w-3" aria-hidden="true" />
+                  {t("indoor.piHost")}:
+                </span>
+                {device.hostHealth.cpuTempC !== null && (
+                  <span
+                    className={
+                      device.hostHealth.cpuTempC >= 70
+                        ? "font-medium text-amber-500"
+                        : undefined
+                    }
+                  >
+                    CPU {device.hostHealth.cpuTempC}°C
+                  </span>
+                )}
+                {device.hostHealth.uptimeSec !== null && (
+                  <span>
+                    · up{" "}
+                    {device.hostHealth.uptimeSec >= 86400
+                      ? `${Math.floor(device.hostHealth.uptimeSec / 86400)}d`
+                      : `${Math.max(1, Math.floor(device.hostHealth.uptimeSec / 3600))}h`}
+                  </span>
+                )}
+                {device.hostHealth.diskFreePct !== null && (
+                  <span
+                    className={
+                      device.hostHealth.diskFreePct <= 15
+                        ? "font-medium text-amber-500"
+                        : undefined
+                    }
+                  >
+                    · {t("indoor.piDiskFree", { pct: device.hostHealth.diskFreePct })}
+                  </span>
+                )}
+                {device.hostHealth.load1m !== null && (
+                  <span>· load {device.hostHealth.load1m.toFixed(2)}</span>
+                )}
               </div>
             )}
           </section>

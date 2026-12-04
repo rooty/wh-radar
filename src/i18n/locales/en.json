@@ -134,7 +134,8 @@
     "autoBadge": "Auto",
     "clothingTitle": "What to wear today",
     "gardenWeekTitle": "7-day garden outlook",
-    "allergensTitle": "Dust & allergens"
+    "allergensTitle": "Dust & allergens",
+    "homeEnergyTitle": "Home & energy"
   },
   "nowcast": {
     "title": "2-Hour Precipitation Nowcast (15-min)",
@@ -227,7 +228,10 @@
       "linkRequired": "Link Telegram to control the device remotely",
       "linkBtn": "Link Telegram"
     },
-    "history24h": "24-hour trend"
+    "history24h": "24-hour trend",
+    "exportCsv": "CSV",
+    "piHost": "Raspberry Pi",
+    "piDiskFree": "disk {{pct}}%"
   },
   "energy": {
     "title": "Electricity",
@@ -240,6 +244,10 @@
     "yoy": "vs {{ym}}: {{diff}}",
     "cycleTitle": "Cycle {{from}}–{{to}}",
     "cycleProgress": "{{elapsed}}/{{total}}d",
+    "cycleForecast": "Cycle projection: ~{{kwh}} ({{pln}} zł)",
+    "tempSlopeCold": "−1°C outside ≈ +{{kwh}} kWh (~{{pln}} zł/d)",
+    "tempSlopeSplit": "<2°C: {{cold}} vs ≥2°C: {{mild}}",
+    "exportCsv": "CSV",
     "prevMonth": "prev {{val}}",
     "prevMonthCost": "prev ~{{val}} zł",
     "tariff": "G11 · Rate",

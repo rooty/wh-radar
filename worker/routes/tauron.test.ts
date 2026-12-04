@@ -133,7 +133,7 @@ describe("energy routes (Tauron)", () => {
     expect(res.status).toBe(200);
     const data = (await res.json()) as {
       monthForecastKwh: number;
-      billingCycle: { from: string; to: string; consumed: number } | null;
+      billingCycle: { from: string; to: string; consumed: number; projectedKwh: number; projectedPln: number } | null;
       yoy: { prevYm: string; prevConsumed: number; currentConsumed: number; diffPct: number | null } | null;
       dailySeries: Array<{ date: string; avgTempC?: number | null }>;
     };
@@ -142,6 +142,8 @@ describe("energy routes (Tauron)", () => {
     expect(data.billingCycle?.from).toBe("2026-11-20");
     expect(data.billingCycle?.to).toBe("2027-01-19");
     expect(data.billingCycle?.consumed).toBe(55);
+    expect(data.billingCycle?.projectedKwh).toBeGreaterThan(55);
+    expect(data.billingCycle?.projectedPln).toBeGreaterThan(150);
     expect(data.yoy).toEqual({
       prevYm: "2025-12",
       prevConsumed: 20,
@@ -149,5 +151,12 @@ describe("energy routes (Tauron)", () => {
       diffPct: 50,
     });
     expect(data.dailySeries.find((d) => d.date === "2026-12-01")?.avgTempC).toBe(1.8);
+
+    const csvRes = await app.request("/api/energy/export", undefined, env);
+    expect(csvRes.status).toBe(200);
+    expect(csvRes.headers.get("Content-Type")).toContain("text/csv");
+    const csvText = await csvRes.text();
+    expect(csvText).toContain("date,consumed_kwh,produced_kwh");
+    expect(csvText).toContain("2026-12-01,30,0");
   });
 });

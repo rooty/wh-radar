@@ -9,6 +9,7 @@ import type { Env } from "../env";
 import { getTelegramLinkByUser } from "../services/db";
 import {
   ackDeviceCommand,
+  buildIndoorCsv,
   enqueueDeviceCommand,
   fetchHourlyOutdoorTemps,
   getLatestIndoorAnyAge,
@@ -67,6 +68,19 @@ export function createIndoorRoutes(deps: IndoorRouteDeps = {}) {
       devices,
       latest: devices[0] ?? null,
       pendingCount: pending.length,
+    });
+  });
+
+  router.get("/indoor/export", async (c) => {
+    const hoursParam = Number(c.req.query("hours") ?? 168);
+    const csv = await buildIndoorCsv(c.env.DB, Number.isFinite(hoursParam) ? hoursParam : 168);
+    return new Response(csv, {
+      status: 200,
+      headers: {
+        "Content-Type": "text/csv; charset=utf-8",
+        "Content-Disposition": 'attachment; filename="philips-indoor-history.csv"',
+        "Cache-Control": "no-store",
+      },
     });
   });
 

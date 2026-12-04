@@ -197,6 +197,7 @@ describe("botI18n formatters", () => {
         monthForecastPln: 970,
         yoy: null,
         billingCycle: null,
+        tempCorrelation: null,
         totalRows: 100,
         firstTs: null,
         lastTs: null,

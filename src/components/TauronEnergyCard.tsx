@@ -1,4 +1,4 @@
-import { Calendar, TrendingDown, TrendingUp, Zap } from "lucide-react";
+import { Calendar, Download, TrendingDown, TrendingUp, Zap } from "lucide-react";
 import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import {
@@ -121,6 +121,11 @@ export function TauronEnergyCard({ lat, lon, units = "metric" }: TauronEnergyCar
         )
       : data.billingCycle?.estimatedPln ?? 0;
 
+  const cycleForecastCost =
+    canPrice && data.billingCycle && data.billingCycle.projectedKwh > 0
+      ? estimateTauronCostPln(data.billingCycle.projectedKwh, 2, 1, varRate, fixedMonthly)
+      : data.billingCycle?.projectedPln ?? 0;
+
   const avg7 =
     data.dailySeries.length > 0
       ? Math.round((data.last7DaysConsumed / Math.min(7, data.dailySeries.length)) * 10) / 10
@@ -219,6 +224,14 @@ export function TauronEnergyCard({ lat, lon, units = "metric" }: TauronEnergyCar
             <Calendar className="h-3 w-3" aria-hidden="true" />
             <span>{formatShortDate(data.latestDate)}</span>
           </div>
+          <a
+            href="/api/energy/export"
+            download
+            className="inline-flex items-center gap-1 rounded-lg border border-[var(--border)] bg-[var(--surface-muted)] px-2 py-0.5 text-xs font-medium text-[var(--ink-muted)] transition-colors hover:border-[var(--accent)] hover:text-[var(--ink)]"
+          >
+            <Download className="h-3 w-3" aria-hidden="true" />
+            {t("energy.exportCsv")}
+          </a>
         </div>
       </div>
 
@@ -331,6 +344,14 @@ export function TauronEnergyCard({ lat, lon, units = "metric" }: TauronEnergyCar
                 }}
               />
             </div>
+            {data.billingCycle.projectedKwh > 0 && (
+              <p className="mt-1 text-[11px] text-[var(--ink-muted)] tabular-nums">
+                {t("energy.cycleForecast", {
+                  kwh: `${Math.round(data.billingCycle.projectedKwh)} ${unit}`,
+                  pln: Math.round(cycleForecastCost),
+                })}
+              </p>
+            )}
           </div>
         )}
       </dl>
@@ -374,7 +395,29 @@ export function TauronEnergyCard({ lat, lon, units = "metric" }: TauronEnergyCar
                 barColorClass="bg-[var(--accent)]/85 group-hover:bg-[var(--accent)]"
               />
               {data.dailySeries.some((d) => d.avgTempC !== null && d.avgTempC !== undefined) && (
-                <p className="mt-1 text-[11px] text-[var(--ink-muted)]">{t("energy.tempHint")}</p>
+                <div className="mt-1.5 flex flex-wrap items-center justify-between gap-2 text-[11px] text-[var(--ink-muted)]">
+                  <span>{t("energy.tempHint")}</span>
+                  {data.tempCorrelation &&
+                    data.tempCorrelation.slopeKwhPerDegC !== null &&
+                    data.tempCorrelation.slopeKwhPerDegC < -0.05 && (
+                      <span className="tabular-nums font-medium text-[var(--ink)]">
+                        {t("energy.tempSlopeCold", {
+                          kwh: Math.abs(data.tempCorrelation.slopeKwhPerDegC).toFixed(1),
+                          pln: (
+                            Math.abs(data.tempCorrelation.slopeKwhPerDegC) *
+                            (varRate ?? TAURON_G11_VAR_PLN)
+                          ).toFixed(1),
+                        })}
+                        {data.tempCorrelation.coldAvgKwh !== null &&
+                        data.tempCorrelation.mildAvgKwh !== null
+                          ? ` · ${t("energy.tempSlopeSplit", {
+                              cold: `${data.tempCorrelation.coldAvgKwh}`,
+                              mild: `${data.tempCorrelation.mildAvgKwh}`,
+                            })}`
+                          : ""}
+                      </span>
+                    )}
+                </div>
               )}
             </>
           ) : (

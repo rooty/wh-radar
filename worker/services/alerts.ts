@@ -425,6 +425,78 @@ async function runHomeAndSyncAlerts(
             })[lang],
         });
       }
+
+      // Детектор аномальных пиков Tauron по суточному и часовому расходу последнего дня
+      const [recentDaysRes, maxHourRow] = await Promise.all([
+        env.DB.prepare(
+          `SELECT substr(ts, 1, 10) as day, SUM(COALESCE(consumed, 0)) as consumed
+           FROM tauron_readings
+           WHERE site = 'default'
+           GROUP BY day
+           ORDER BY day DESC
+           LIMIT 15`,
+        ).all<{ day: string; consumed: number }>(),
+        env.DB.prepare(
+          `SELECT substr(ts, 12, 5) as hh, consumed
+           FROM tauron_readings
+           WHERE site = 'default' AND substr(ts, 1, 10) = ?
+           ORDER BY consumed DESC
+           LIMIT 1`,
+        )
+          .bind(tauronMax.last_ts.slice(0, 10))
+          .first<{ hh: string; consumed: number }>(),
+      ]);
+
+      const recentDays = recentDaysRes.results ?? [];
+      const latestDayRow = recentDays[0];
+      const baselineDays = recentDays.slice(1);
+      if (latestDayRow && baselineDays.length >= 5) {
+        const baselineAvg =
+          baselineDays.reduce((s, d) => s + (d.consumed ?? 0), 0) / baselineDays.length;
+        const latestMs = Date.parse(`${latestDayRow.day}T12:00:00Z`);
+        const isRecent = !Number.isNaN(latestMs) && nowMs - latestMs <= 3 * 24 * 3600 * 1000;
+        if (
+          isRecent &&
+          baselineAvg >= 5 &&
+          latestDayRow.consumed >= 15 &&
+          latestDayRow.consumed >= baselineAvg * 1.4
+        ) {
+          const pct = Math.round(((latestDayRow.consumed - baselineAvg) / baselineAvg) * 100);
+          const dayShort = `${latestDayRow.day.slice(8, 10)}.${latestDayRow.day.slice(5, 7)}`;
+          const dayVal = latestDayRow.consumed.toFixed(1);
+          const avgVal = baselineAvg.toFixed(1);
+          candidates.push({
+            key: `tauron:spike:day:${latestDayRow.day}`,
+            format: (lang) =>
+              ({
+                ru: `⚡ <b>Tauron (пик):</b> за ${dayShort} израсходовано <b>${dayVal} кВт·ч</b> (+${pct}% к среднему ${avgVal}).`,
+                en: `⚡ <b>Tauron (spike):</b> ${dayShort} reached <b>${dayVal} kWh</b> (+${pct}% vs avg ${avgVal}).`,
+                uk: `⚡ <b>Tauron (пік):</b> за ${dayShort} використано <b>${dayVal} кВт·год</b> (+${pct}% до середнього ${avgVal}).`,
+                pl: `⚡ <b>Tauron (skok):</b> ${dayShort} zużyto <b>${dayVal} kWh</b> (+${pct}% vs śr. ${avgVal}).`,
+              })[lang],
+          });
+        }
+      }
+
+      if (maxHourRow && maxHourRow.consumed >= 4.5) {
+        const latestDayIso = tauronMax.last_ts.slice(0, 10);
+        const latestMs = Date.parse(`${latestDayIso}T12:00:00Z`);
+        if (!Number.isNaN(latestMs) && nowMs - latestMs <= 3 * 24 * 3600 * 1000) {
+          const dayShort = `${latestDayIso.slice(8, 10)}.${latestDayIso.slice(5, 7)}`;
+          const peakVal = maxHourRow.consumed.toFixed(1);
+          const hh = maxHourRow.hh;
+          candidates.push({
+            key: `tauron:spike:hour:${latestDayIso}`,
+            format: (lang) =>
+              ({
+                ru: `⚡ <b>Tauron (нагрузка):</b> пик ${dayShort} в <b>${hh}</b> — <b>${peakVal} кВт·ч/ч</b>.`,
+                en: `⚡ <b>Tauron (peak load):</b> ${dayShort} at <b>${hh}</b> reached <b>${peakVal} kWh/h</b>.`,
+                uk: `⚡ <b>Tauron (навантаження):</b> пік ${dayShort} о <b>${hh}</b> — <b>${peakVal} кВт·год/год</b>.`,
+                pl: `⚡ <b>Tauron (obciążenie):</b> szczyt ${dayShort} o <b>${hh}</b> — <b>${peakVal} kWh/h</b>.`,
+              })[lang],
+          });
+        }
+      }
     }
 
     if (candidates.length === 0) return 0;

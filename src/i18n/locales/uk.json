@@ -134,7 +134,8 @@
     "autoBadge": "Авто",
     "clothingTitle": "Як одягатися на день",
     "gardenWeekTitle": "Город на тиждень",
-    "allergensTitle": "Пил та алергени"
+    "allergensTitle": "Пил та алергени",
+    "homeEnergyTitle": "Дім і енергія"
   },
   "nowcast": {
     "title": "Опади на 2 години (крок 15 хв)",
@@ -227,7 +228,10 @@
       "linkRequired": "Прив'яжіть Telegram для керування пристроєм",
       "linkBtn": "Прив'язати Telegram"
     },
-    "history24h": "Динаміка за 24 год"
+    "history24h": "Динаміка за 24 год",
+    "exportCsv": "CSV",
+    "piHost": "Raspberry Pi",
+    "piDiskFree": "диск {{pct}}%"
   },
   "energy": {
     "title": "Електроенергія",
@@ -240,6 +244,10 @@
     "yoy": "До {{ym}}: {{diff}}",
     "cycleTitle": "Цикл {{from}}–{{to}}",
     "cycleProgress": "{{elapsed}}/{{total}} дн.",
+    "cycleForecast": "Підсумок циклу: ~{{kwh}} ({{pln}} zł)",
+    "tempSlopeCold": "−1°C надворі ≈ +{{kwh}} кВт·год (~{{pln}} zł/дн.)",
+    "tempSlopeSplit": "<2°C: {{cold}} vs ≥2°C: {{mild}}",
+    "exportCsv": "CSV",
     "prevMonth": "минул. {{val}}",
     "prevMonthCost": "минул. ~{{val}} zł",
     "tariff": "G11 · Тариф",

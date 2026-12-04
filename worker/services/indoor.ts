@@ -30,6 +30,10 @@ interface IndoorLatestRow {
   hepa_filter_hours: number | null;
   rssi: number | null;
   recorded_at: number;
+  host_cpu_temp: number | null;
+  host_uptime_sec: number | null;
+  host_disk_free_pct: number | null;
+  host_load_1m: number | null;
 }
 
 interface IndoorStatsRow {
@@ -75,6 +79,11 @@ function mapLatestRow(
   stats24h: IndoorHistoryStats | null,
   history24h?: IndoorHistoryPoint[],
 ): IndoorDeviceDTO {
+  const hasHost =
+    row.host_cpu_temp !== null ||
+    row.host_uptime_sec !== null ||
+    row.host_disk_free_pct !== null ||
+    row.host_load_1m !== null;
   return {
     deviceId: row.device_id,
     roomName: row.room_name,
@@ -95,6 +104,16 @@ function mapLatestRow(
     hepaFilterHours: row.hepa_filter_hours,
     rssi: row.rssi,
     recordedAt: row.recorded_at,
+    ...(hasHost
+      ? {
+          hostHealth: {
+            cpuTempC: row.host_cpu_temp,
+            uptimeSec: row.host_uptime_sec,
+            diskFreePct: row.host_disk_free_pct,
+            load1m: row.host_load_1m,
+          },
+        }
+      : {}),
     stale: isIndoorStale(row.recorded_at, nowSec),
     stats24h,
     ...(history24h ? { history24h } : {}),
@@ -120,8 +139,9 @@ export async function saveIndoorReading(
            device_id, room_name, model, firmware,
            temperature, humidity, pm25, allergen_index, gas_level,
            power_on, fan_mode, function_mode, target_temp, pre_filter_pct, hepa_filter_pct,
-           pre_filter_hours, hepa_filter_hours, rssi, recorded_at, updated_at
-         ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, unixepoch())
+           pre_filter_hours, hepa_filter_hours, rssi, recorded_at,
+           host_cpu_temp, host_uptime_sec, host_disk_free_pct, host_load_1m, updated_at
+         ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, unixepoch())
          ON CONFLICT(device_id) DO UPDATE SET
            room_name = excluded.room_name,
            model = excluded.model,
@@ -141,6 +161,10 @@ export async function saveIndoorReading(
            hepa_filter_hours = excluded.hepa_filter_hours,
            rssi = excluded.rssi,
            recorded_at = excluded.recorded_at,
+           host_cpu_temp = COALESCE(excluded.host_cpu_temp, indoor_latest.host_cpu_temp),
+           host_uptime_sec = COALESCE(excluded.host_uptime_sec, indoor_latest.host_uptime_sec),
+           host_disk_free_pct = COALESCE(excluded.host_disk_free_pct, indoor_latest.host_disk_free_pct),
+           host_load_1m = COALESCE(excluded.host_load_1m, indoor_latest.host_load_1m),
            updated_at = unixepoch()`,
       )
       .bind(
@@ -163,6 +187,10 @@ export async function saveIndoorReading(
         r.hepaFilterHours,
         r.rssi,
         r.recordedAt,
+        r.hostHealth?.cpuTempC ?? null,
+        r.hostHealth?.uptimeSec ?? null,
+        r.hostHealth?.diskFreePct ?? null,
+        r.hostHealth?.load1m ?? null,
       ),
     db
       .prepare(
@@ -280,7 +308,8 @@ export async function listIndoorDevices(
         `SELECT device_id, room_name, model, firmware,
                 temperature, humidity, pm25, allergen_index, gas_level,
                 power_on, fan_mode, function_mode, target_temp, pre_filter_pct, hepa_filter_pct,
-                pre_filter_hours, hepa_filter_hours, rssi, recorded_at
+                pre_filter_hours, hepa_filter_hours, rssi, recorded_at,
+                host_cpu_temp, host_uptime_sec, host_disk_free_pct, host_load_1m
          FROM indoor_latest
          ORDER BY recorded_at DESC`,
       )
@@ -372,7 +401,8 @@ async function getLatestIndoorSince(
         `SELECT device_id, room_name, model, firmware,
                 temperature, humidity, pm25, allergen_index, gas_level,
                 power_on, fan_mode, function_mode, target_temp, pre_filter_pct, hepa_filter_pct,
-                pre_filter_hours, hepa_filter_hours, rssi, recorded_at
+                pre_filter_hours, hepa_filter_hours, rssi, recorded_at,
+                host_cpu_temp, host_uptime_sec, host_disk_free_pct, host_load_1m
          FROM indoor_latest
          WHERE recorded_at >= ?
          ORDER BY recorded_at DESC
@@ -486,4 +516,41 @@ export async function ackDeviceCommand(
     .run();
 
   return (res.meta.changes ?? 0) > 0;
+}
+
+export async function buildIndoorCsv(db: D1Database, limitHours = 168): Promise<string> {
+  const since = Math.floor(Date.now() / 1000) - Math.min(720, Math.max(1, limitHours)) * 3600;
+  const rows = await db
+    .prepare(
+      `SELECT device_id, recorded_at, temperature, humidity, pm25, allergen_index, gas_level
+       FROM indoor_history
+       WHERE recorded_at >= ?
+       ORDER BY recorded_at DESC
+       LIMIT 5000`,
+    )
+    .bind(since)
+    .all<{
+      device_id: string;
+      recorded_at: number;
+      temperature: number | null;
+      humidity: number | null;
+      pm25: number | null;
+      allergen_index: number | null;
+      gas_level: number | null;
+    }>();
+
+  const header = "recorded_at_iso,device_id,temperature_c,humidity_pct,pm25_ugm3,allergen_index,gas_level";
+  const lines = (rows.results ?? []).map((r) => {
+    const iso = new Date(r.recorded_at * 1000).toISOString();
+    return [
+      iso,
+      r.device_id,
+      r.temperature ?? "",
+      r.humidity ?? "",
+      r.pm25 ?? "",
+      r.allergen_index ?? "",
+      r.gas_level ?? "",
+    ].join(",");
+  });
+  return `\uFEFF${[header, ...lines].join("\n")}\n`;
 }

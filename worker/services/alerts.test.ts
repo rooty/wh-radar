@@ -767,4 +767,61 @@ describe("alert evaluation and cron", () => {
     const second = await runScheduledAlerts(env, nowMs + 30 * 60 * 1000, { fetchImpl: fetchMock });
     expect(second.sent).toBe(0);
   });
+
+  it("alerts on Tauron daily consumption spike and high hourly peak", async () => {
+    const db = createTestD1();
+    const nowMs = Date.UTC(2026, 11, 4, 15, 0, 0);
+
+    await db.prepare("INSERT INTO users (id, lang, units) VALUES ('u1', 'ru', 'metric')").run();
+    await db
+      .prepare("INSERT INTO telegram_links (user_id, chat_id, username) VALUES ('u1', 9003, 'eva')")
+      .run();
+
+    // 7 базовых дней по ~20 кВт·ч + пиковый день 2026-12-03 = 36 кВт·ч (включая час 4.8 кВт·ч)
+    for (let d = 26; d <= 30; d++) {
+      await db
+        .prepare("INSERT INTO tauron_readings (site, ts, consumed) VALUES ('default', ?, 20)")
+        .bind(`2026-11-${d}T12:00:00`)
+        .run();
+    }
+    await db
+      .prepare("INSERT INTO tauron_readings (site, ts, consumed) VALUES ('default', '2026-12-01T12:00:00', 20)")
+      .run();
+    await db
+      .prepare("INSERT INTO tauron_readings (site, ts, consumed) VALUES ('default', '2026-12-02T12:00:00', 20)")
+      .run();
+    await db
+      .prepare("INSERT INTO tauron_readings (site, ts, consumed) VALUES ('default', '2026-12-03T15:00:00', 4.8)")
+      .run();
+    for (let h = 0; h < 10; h++) {
+      await db
+        .prepare("INSERT INTO tauron_readings (site, ts, consumed) VALUES ('default', ?, 3.12)")
+        .bind(`2026-12-03T${String(h).padStart(2, "0")}:00:00`)
+        .run();
+    }
+
+    const sentPayloads: Array<{ chat_id: number; text: string }> = [];
+    const fetchMock: typeof fetch = async (_input, init) => {
+      if (init?.body) {
+        sentPayloads.push(JSON.parse(String(init.body)) as { chat_id: number; text: string });
+      }
+      return new Response(JSON.stringify({ ok: true }), { status: 200 });
+    };
+
+    const env = {
+      DB: db,
+      TELEGRAM_BOT_TOKEN: "test-token",
+      TELEGRAM_BOT_USERNAME: "wh_radar_bot",
+    } as Env;
+
+    const first = await runScheduledAlerts(env, nowMs, { fetchImpl: fetchMock });
+    expect(first.sent).toBe(1);
+    expect(sentPayloads[0]?.text).toContain("36.0 кВт·ч");
+    expect(sentPayloads[0]?.text).toContain("+80%");
+    expect(sentPayloads[0]?.text).toContain("4.8 кВт·ч/ч");
+
+    // Дедуплицируется по дате
+    const second = await runScheduledAlerts(env, nowMs + 30 * 60 * 1000, { fetchImpl: fetchMock });
+    expect(second.sent).toBe(0);
+  });
 });

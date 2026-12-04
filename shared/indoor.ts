@@ -1,6 +1,13 @@
 export type IndoorFanMode = "auto" | "sleep" | "turbo" | "speed";
 export type IndoorFunctionMode = "fan" | "circulation" | "heating";
 
+export interface HostHealthDTO {
+  cpuTempC: number | null;
+  uptimeSec: number | null;
+  diskFreePct: number | null;
+  load1m: number | null;
+}
+
 export interface IndoorSensorReading {
   deviceId: string;
   roomName: string;
@@ -21,6 +28,7 @@ export interface IndoorSensorReading {
   hepaFilterHours: number | null;
   rssi: number | null;
   recordedAt: number; // unix epoch seconds
+  hostHealth?: HostHealthDTO | null;
 }
 
 export interface DeviceCommandDTO {
@@ -255,6 +263,19 @@ export function normalizeIndoorPayload(
 
   const rssi = asIntInRange(obj.rssi, -120, 0);
 
+  const rawHost =
+    obj.hostHealth && typeof obj.hostHealth === "object" && !Array.isArray(obj.hostHealth)
+      ? (obj.hostHealth as Record<string, unknown>)
+      : null;
+  const cpuTempC = rawHost ? asNumInRange(rawHost.cpuTempC, -20, 120, 1) : null;
+  const uptimeSec = rawHost ? asIntInRange(rawHost.uptimeSec, 0, 1_000_000_000) : null;
+  const diskFreePct = rawHost ? asIntInRange(rawHost.diskFreePct, 0, 100) : null;
+  const load1m = rawHost ? asNumInRange(rawHost.load1m, 0, 100, 2) : null;
+  const hostHealth: HostHealthDTO | null =
+    cpuTempC !== null || uptimeSec !== null || diskFreePct !== null || load1m !== null
+      ? { cpuTempC, uptimeSec, diskFreePct, load1m }
+      : null;
+
   const rawTs = asIntInRange(obj.recordedAt, 1_600_000_000, nowSec + 300);
   const recordedAt = rawTs ?? nowSec;
 
@@ -286,5 +307,6 @@ export function normalizeIndoorPayload(
     hepaFilterHours,
     rssi,
     recordedAt,
+    ...(hostHealth ? { hostHealth } : {}),
   };
 }

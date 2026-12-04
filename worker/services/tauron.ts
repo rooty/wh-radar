@@ -1,5 +1,6 @@
 import {
   computeBillingCycleDates,
+  computeTempCorrelation,
   estimateTauronCostPln,
   TAURON_G11_FIXED_MONTHLY_PLN,
   TAURON_G11_VAR_PLN,
@@ -187,6 +188,7 @@ export async function getTauronSummary(
       monthForecastPln: 0,
       yoy: null,
       billingCycle: null,
+      tempCorrelation: null,
       dailySeries: [],
       monthlySeries: [],
       currentMonthConsumed: 0,
@@ -287,6 +289,8 @@ export async function getTauronSummary(
       : null;
 
   const cycleConsumed = roundKwh(cycleRow?.consumed);
+  const remainingCycleDays = Math.max(0, cycle.daysTotal - cycle.daysElapsed);
+  const projectedKwh = roundKwh(cycleConsumed + recentAvgDailyKwh * remainingCycleDays);
   const billingCycle = {
     from: cycle.from,
     to: cycle.to,
@@ -298,9 +302,21 @@ export async function getTauronSummary(
       TAURON_G11_VAR_PLN,
       TAURON_G11_FIXED_MONTHLY_PLN * 2,
     ),
+    projectedKwh,
+    projectedPln: estimateTauronCostPln(projectedKwh, 2, 1),
     daysElapsed: cycle.daysElapsed,
     daysTotal: cycle.daysTotal,
   };
+
+  const dailySeries = dailyDesc
+    .slice()
+    .reverse()
+    .map((d) => ({
+      date: d.day,
+      consumed: roundKwh(d.consumed),
+      produced: roundKwh(d.produced),
+      ...(dailyTemps?.has(d.day) ? { avgTempC: dailyTemps.get(d.day) ?? null } : {}),
+    }));
 
   return {
     site,
@@ -319,15 +335,8 @@ export async function getTauronSummary(
     monthForecastPln,
     yoy,
     billingCycle,
-    dailySeries: dailyDesc
-      .slice()
-      .reverse()
-      .map((d) => ({
-        date: d.day,
-        consumed: roundKwh(d.consumed),
-        produced: roundKwh(d.produced),
-        ...(dailyTemps?.has(d.day) ? { avgTempC: dailyTemps.get(d.day) ?? null } : {}),
-      })),
+    tempCorrelation: computeTempCorrelation(dailySeries),
+    dailySeries,
     monthlySeries: monthsDesc
       .slice()
       .reverse()
@@ -344,6 +353,37 @@ export async function getTauronSummary(
     firstTs: totals?.first_ts ?? null,
     lastTs: totals?.last_ts ?? null,
   };
+}
+
+export async function buildTauronCsv(
+  db: D1Database,
+  site = "default",
+  limitDays = 60,
+): Promise<string> {
+  const safeDays = Math.min(365, Math.max(1, limitDays));
+  const rows = await db
+    .prepare(
+      `SELECT substr(ts, 1, 10) as day,
+              SUM(COALESCE(consumed, 0)) as consumed,
+              SUM(COALESCE(produced, 0)) as produced
+       FROM tauron_readings
+       WHERE site = ?
+       GROUP BY day
+       ORDER BY day DESC
+       LIMIT ?`,
+    )
+    .bind(site, safeDays)
+    .all<DailyRow>();
+
+  const header = "date,consumed_kwh,produced_kwh,est_var_pln,est_total_g11_pln";
+  const lines = (rows.results ?? []).map((r) => {
+    const c = roundKwh(r.consumed);
+    const p = roundKwh(r.produced);
+    const varPln = Math.round(c * TAURON_G11_VAR_PLN * 100) / 100;
+    const totalPln = estimateTauronCostPln(c, 1, 30);
+    return `${r.day},${c},${p},${varPln},${totalPln}`;
+  });
+  return `\uFEFF${[header, ...lines].join("\n")}\n`;
 }
 
 function shiftIsoDay(isoDate: string, deltaDays: number): string {

@@ -156,4 +156,28 @@ describe("aiSummary service", () => {
     expect(res.sections.weekGarden).toContain("przymrozki");
     expect(res.sections.airAllergens).toContain("pyłki");
   });
+
+  it("includes home & energy section when homeContext is provided", async () => {
+    const res = await generateDailySummary(
+      SAMPLE_FORECAST,
+      "Rudniki",
+      "ru",
+      "metric",
+      baseEnv(),
+      {
+        homeContext: {
+          roomName: "Спальня",
+          tempC: 22.5,
+          humidity: 48,
+          pm25: 3,
+          stale: false,
+          tauronLatestDate: "2026-12-03",
+          tauronLatestKwh: 30.8,
+          tauronMonthKwh: 88.3,
+        },
+      },
+    );
+    expect(res.sections.homeEnergy).toContain("Спальня");
+    expect(res.sections.homeEnergy).toContain("30.8 кВт·ч");
+  });
 });

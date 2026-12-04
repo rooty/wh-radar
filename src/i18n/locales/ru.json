@@ -134,7 +134,8 @@
     "autoBadge": "Авто",
     "clothingTitle": "Одежда на день",
     "gardenWeekTitle": "Огород на неделю",
-    "allergensTitle": "Пыль и аллергены"
+    "allergensTitle": "Пыль и аллергены",
+    "homeEnergyTitle": "Дом и энергия"
   },
   "nowcast": {
     "title": "Осадки на 2 часа (шаг 15 мин)",
@@ -227,7 +228,10 @@
       "linkRequired": "Привяжите Telegram, чтобы управлять устройством",
       "linkBtn": "Привязать Telegram"
     },
-    "history24h": "Динамика за 24 ч"
+    "history24h": "Динамика за 24 ч",
+    "exportCsv": "CSV",
+    "piHost": "Raspberry Pi",
+    "piDiskFree": "диск {{pct}}%"
   },
   "energy": {
     "title": "Электроэнергия",
@@ -240,6 +244,10 @@
     "yoy": "К {{ym}}: {{diff}}",
     "cycleTitle": "Цикл {{from}}–{{to}}",
     "cycleProgress": "{{elapsed}}/{{total}} дн.",
+    "cycleForecast": "Итог цикла: ~{{kwh}} ({{pln}} zł)",
+    "tempSlopeCold": "−1°C на улице ≈ +{{kwh}} кВт·ч (~{{pln}} zł/дн.)",
+    "tempSlopeSplit": "<2°C: {{cold}} vs ≥2°C: {{mild}}",
+    "exportCsv": "CSV",
     "prevMonth": "прошл. {{val}}",
     "prevMonthCost": "прошл. ~{{val}} zł",
     "tariff": "G11 · Тариф",

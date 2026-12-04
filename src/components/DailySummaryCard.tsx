@@ -1,5 +1,5 @@
 import { useQuery } from "@tanstack/react-query";
-import { Flower2, Shirt, Sparkles, Sprout } from "lucide-react";
+import { Flower2, Home, Shirt, Sparkles, Sprout } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { normalizeLang } from "../../shared/i18n";
 import type { Units } from "../../shared/weather";
@@ -16,6 +16,7 @@ interface SummaryResponse {
     dayClothing: string;
     weekGarden: string;
     airAllergens: string;
+    homeEnergy?: string;
   };
   source: "workers-ai" | "openai-compat" | "template";
 }
@@ -26,7 +27,7 @@ export function DailySummaryCard({ location, units }: DailySummaryCardProps) {
 
   const query = useQuery<SummaryResponse>({
     queryKey: [
-      "summary-v3",
+      "summary-v4",
       Math.round(location.lat * 100) / 100,
       Math.round(location.lon * 100) / 100,
       lang,
@@ -71,7 +72,11 @@ export function DailySummaryCard({ location, units }: DailySummaryCardProps) {
       </div>
 
       {sections ? (
-        <div className="mt-4 grid grid-cols-1 gap-3 md:grid-cols-3">
+        <div
+          className={`mt-4 grid grid-cols-1 gap-3 ${
+            sections.homeEnergy ? "md:grid-cols-2 lg:grid-cols-4" : "md:grid-cols-3"
+          }`}
+        >
           <div className="rounded-2xl bg-[var(--surface-muted)] p-3.5">
             <div className="flex items-center gap-1.5 text-xs font-semibold text-[var(--ink-muted)]">
               <Shirt className="h-3.5 w-3.5 text-sky-500" aria-hidden="true" />
@@ -101,6 +106,18 @@ export function DailySummaryCard({ location, units }: DailySummaryCardProps) {
               {sections.airAllergens}
             </p>
           </div>
+
+          {sections.homeEnergy && (
+            <div className="rounded-2xl bg-[var(--surface-muted)] p-3.5">
+              <div className="flex items-center gap-1.5 text-xs font-semibold text-[var(--ink-muted)]">
+                <Home className="h-3.5 w-3.5 text-[var(--accent)]" aria-hidden="true" />
+                <span>{t("summary.homeEnergyTitle")}</span>
+              </div>
+              <p className="mt-1.5 text-xs leading-relaxed text-[var(--ink)]">
+                {sections.homeEnergy}
+              </p>
+            </div>
+          )}
         </div>
       ) : (
         <p className="mt-3 text-sm leading-relaxed text-[var(--ink)]">{query.data.summary}</p>
