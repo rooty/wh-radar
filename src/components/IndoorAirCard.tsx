@@ -26,7 +26,7 @@ import {
   useIndoorQuery,
 } from "../hooks/useWeatherQueries";
 import type { TimeFormat } from "../types/preferences";
-import { BarChartWithAxes, type BarDatum } from "./BarChartWithAxes";
+import { BarChartWithAxes, type BarDatum, type ChartLegendItem } from "./BarChartWithAxes";
 
 interface IndoorAirCardProps {
   units: Units;
@@ -500,38 +500,17 @@ export function IndoorAirCard({
 
                   <div className="flex flex-wrap items-center gap-2">
                     {metric === "temp" && hasOutdoorSeries && (
-                      <div className="flex flex-wrap items-center gap-1.5 text-xs">
-                        <span className="inline-flex items-center gap-1 rounded-lg bg-amber-500/10 px-2 py-0.5 font-medium text-amber-600 dark:text-amber-300">
-                          <span className="h-2 w-2 rounded-full bg-amber-500" />
-                          {t("indoor.legendHome")}
-                        </span>
-                        <button
-                          type="button"
-                          onClick={() => setShowOutdoorLine((v) => !v)}
-                          className={`inline-flex items-center gap-1 rounded-lg border px-2 py-0.5 font-medium transition-colors ${
-                            showOutdoorLine
-                              ? "border-sky-500/40 bg-sky-500/12 text-sky-600 dark:text-sky-300"
-                              : "border-[var(--border)] bg-[var(--surface-muted)] text-[var(--ink-muted)] opacity-75"
-                          }`}
-                        >
-                          <span className="h-2 w-2 rounded-full bg-sky-400" />
-                          {t("indoor.legendOutside")}
-                          {outMinC !== null && outMaxC !== null
-                            ? ` ${formatTemp(outMinC, units, false)}..${formatTemp(outMaxC, units)}`
-                            : ""}
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() =>
-                            setTempChartStyle((s) => (s === "lines" ? "bars" : "lines"))
-                          }
-                          className="rounded-lg border border-[var(--border)] bg-[var(--surface-muted)] px-2 py-0.5 font-medium text-[var(--ink-muted)] transition-colors hover:text-[var(--ink)]"
-                        >
-                          {tempChartStyle === "lines"
-                            ? t("indoor.viewBars")
-                            : t("indoor.viewLines")}
-                        </button>
-                      </div>
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setTempChartStyle((s) => (s === "lines" ? "bars" : "lines"))
+                        }
+                        className="rounded-lg border border-[var(--border)] bg-[var(--surface-muted)] px-2 py-0.5 text-xs font-medium text-[var(--ink-muted)] transition-colors hover:text-[var(--ink)]"
+                      >
+                        {tempChartStyle === "lines"
+                          ? t("indoor.viewBars")
+                          : t("indoor.viewLines")}
+                      </button>
                     )}
 
                     {device.stats24h && (
@@ -548,16 +527,68 @@ export function IndoorAirCard({
                   </div>
                 </div>
 
-                <BarChartWithAxes
-                  title={t("indoor.history24h")}
-                  unit={chartUnit}
-                  bars={chartBars}
-                  heightClass="h-28"
-                  barColorClass={chartColor}
-                  minZero={metric !== "temp"}
-                  chartStyle={metric === "temp" ? tempChartStyle : "bars"}
-                  showOverlay={metric === "temp" && showOutdoorLine}
-                />
+                {(() => {
+                  const chartTitle =
+                    metric === "temp"
+                      ? t("indoor.chartTitleTemp")
+                      : metric === "humidity"
+                        ? t("indoor.chartTitleHumidity")
+                        : t("indoor.chartTitlePm25");
+                  const swatchKind = metric === "temp" && tempChartStyle === "lines" ? "line" : "bar";
+                  const outdoorRange =
+                    outMinC !== null && outMaxC !== null
+                      ? ` (${formatTemp(outMinC, units, false)}..${formatTemp(outMaxC, units)})`
+                      : "";
+                  const legend: ChartLegendItem[] =
+                    metric === "temp"
+                      ? [
+                          {
+                            label: t("indoor.legendHomeFull", { room: device.roomName }),
+                            swatchClass: "bg-amber-400",
+                            kind: swatchKind,
+                          },
+                          ...(hasOutdoorSeries
+                            ? [
+                                {
+                                  label: `${t("indoor.legendOutsideFull")}${outdoorRange}`,
+                                  swatchClass: "bg-sky-400",
+                                  kind: swatchKind as "line" | "bar",
+                                  active: showOutdoorLine,
+                                  onClick: () => setShowOutdoorLine((v) => !v),
+                                },
+                              ]
+                            : []),
+                        ]
+                      : metric === "humidity"
+                        ? [
+                            {
+                              label: t("indoor.legendHumidityFull", { room: device.roomName }),
+                              swatchClass: "bg-sky-400",
+                              kind: "bar",
+                            },
+                          ]
+                        : [
+                            {
+                              label: t("indoor.legendPm25Full", { room: device.roomName }),
+                              swatchClass: "bg-amber-500",
+                              kind: "bar",
+                            },
+                          ];
+
+                  return (
+                    <BarChartWithAxes
+                      title={chartTitle}
+                      unit={chartUnit}
+                      bars={chartBars}
+                      heightClass="h-28"
+                      barColorClass={chartColor}
+                      minZero={metric !== "temp"}
+                      chartStyle={metric === "temp" ? tempChartStyle : "bars"}
+                      showOverlay={metric === "temp" && showOutdoorLine}
+                      legend={legend}
+                    />
+                  );
+                })()}
                 {metric === "temp" &&
                   history.some((pt) => pt.outdoorTemp !== null && pt.outdoorTemp !== undefined) && (
                     <p className="mt-1 text-[11px] text-[var(--ink-muted)]">

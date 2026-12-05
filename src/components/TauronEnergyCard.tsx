@@ -12,7 +12,7 @@ import {
 import { convertTemp } from "../../shared/units";
 import type { Units } from "../../shared/weather";
 import { useEnergyQuery } from "../hooks/useWeatherQueries";
-import { BarChartWithAxes, type BarDatum } from "./BarChartWithAxes";
+import { BarChartWithAxes, type BarDatum, type ChartLegendItem } from "./BarChartWithAxes";
 import { TauronTariffSection } from "./TauronTariffSection";
 
 interface TauronEnergyCardProps {
@@ -343,6 +343,53 @@ export function TauronEnergyCard({ lat, lon, units = "metric" }: TauronEnergyCar
       : Boolean(monthlyYoY && monthlyYoY.count < monthlyBars.length);
   const deltaRowLabel = t("energy.yoyDeltaRow", { yr: prevYearLabel.slice(-2) });
 
+  const curYearLabel = Number.isFinite(latestYearNum) ? String(latestYearNum) : "";
+  const dailyLegend: ChartLegendItem[] | undefined = dailyYoY
+    ? [
+        {
+          label: t("energy.yoyCurLine", { year: curYearLabel }),
+          swatchClass: "bg-[var(--accent)]",
+        },
+        {
+          label: t("energy.yoyPrevLine", { year: prevYearLabel }),
+          swatchClass: "bg-sky-400",
+          active: showPrevYear,
+          onClick: () => setShowPrevYear((v) => !v),
+        },
+      ]
+    : undefined;
+  const monthlyLegend: ChartLegendItem[] | undefined = monthlyYoY
+    ? [
+        {
+          label: t("energy.yoyMonthCurLegend"),
+          swatchClass: "bg-[var(--accent)]",
+        },
+        {
+          label: t("energy.yoyMonthPrevLegend"),
+          swatchClass: "bg-sky-400",
+          active: showPrevYear,
+          onClick: () => setShowPrevYear((v) => !v),
+        },
+      ]
+    : undefined;
+  const hourlyLegend: ChartLegendItem[] | undefined = hourlyYoY
+    ? [
+        {
+          label: t("energy.yoyHourCurLegend", { date: formatShortDate(data.latestDate) }),
+          swatchClass: "bg-amber-500",
+        },
+        {
+          label: t("energy.yoyHourPrevLegend", {
+            date: formatShortDate(data.latestDate),
+            year: prevYearLabel,
+          }),
+          swatchClass: "bg-sky-400",
+          active: showPrevYear,
+          onClick: () => setShowPrevYear((v) => !v),
+        },
+      ]
+    : undefined;
+
   return (
     <section className="rounded-3xl border border-[var(--border)] bg-[var(--surface)] p-5 shadow-xs sm:p-6">
       <div className="flex flex-wrap items-center justify-between gap-2">
@@ -567,48 +614,30 @@ export function TauronEnergyCard({ lat, lon, units = "metric" }: TauronEnergyCar
             )}
 
             {activeChartYoY && (
-              <div className="flex flex-wrap items-center gap-1.5 text-xs">
-                <span className="inline-flex items-center gap-1.5 rounded-lg border border-[var(--border)] bg-[var(--surface-muted)] px-2 py-0.5 text-[var(--ink)]">
-                  <span className="h-2.5 w-2.5 rounded-xs bg-[var(--accent)]" />
-                  {t("energy.yoyCurLine")}
-                </span>
-                <button
-                  type="button"
-                  onClick={() => setShowPrevYear((v) => !v)}
-                  className={`inline-flex items-center gap-1.5 rounded-lg border px-2 py-0.5 font-medium transition-colors ${
-                    showPrevYear
-                      ? "border-sky-500/40 bg-sky-500/12 text-sky-600 dark:text-sky-300"
-                      : "border-[var(--border)] bg-[var(--surface-muted)] text-[var(--ink-muted)] opacity-75"
-                  }`}
-                >
-                  <span className="h-2.5 w-2.5 rounded-xs bg-sky-400" />
-                  {t("energy.yoyPrevLine", { year: prevYearLabel })}
-                </button>
-                <span
-                  className={`inline-flex items-center gap-1 rounded-lg px-2 py-0.5 font-medium tabular-nums ${
-                    activeChartYoY.isMore
-                      ? "bg-amber-500/12 text-amber-600 dark:text-amber-300"
-                      : activeChartYoY.isLess
-                        ? "bg-emerald-500/12 text-emerald-600 dark:text-emerald-300"
-                        : "bg-[var(--surface-muted)] text-[var(--ink-muted)]"
-                  }`}
-                >
-                  {activeChartYoY.isMore ? (
-                    <TrendingUp className="h-3 w-3" aria-hidden="true" />
-                  ) : activeChartYoY.isLess ? (
-                    <TrendingDown className="h-3 w-3" aria-hidden="true" />
-                  ) : null}
-                  {activeYoYRange ? `${activeYoYRange}: ` : ""}
-                  {activeChartYoY.curStr} vs {activeChartYoY.prevStr} {unit} (
-                  {activeChartYoY.diffStr} · {activeChartYoY.pctStr}
-                  {activeChartYoY.isMore
-                    ? ` ${t("energy.yoyMore")}`
+              <span
+                className={`inline-flex items-center gap-1 rounded-lg px-2 py-0.5 text-xs font-medium tabular-nums ${
+                  activeChartYoY.isMore
+                    ? "bg-amber-500/12 text-amber-600 dark:text-amber-300"
                     : activeChartYoY.isLess
-                      ? ` ${t("energy.yoyLess")}`
-                      : ""}
-                  )
-                </span>
-              </div>
+                      ? "bg-emerald-500/12 text-emerald-600 dark:text-emerald-300"
+                      : "bg-[var(--surface-muted)] text-[var(--ink-muted)]"
+                }`}
+              >
+                {activeChartYoY.isMore ? (
+                  <TrendingUp className="h-3 w-3" aria-hidden="true" />
+                ) : activeChartYoY.isLess ? (
+                  <TrendingDown className="h-3 w-3" aria-hidden="true" />
+                ) : null}
+                {activeYoYRange ? `${activeYoYRange}: ` : ""}
+                {activeChartYoY.curStr} vs {activeChartYoY.prevStr} {unit} (
+                {activeChartYoY.diffStr} · {activeChartYoY.pctStr}
+                {activeChartYoY.isMore
+                  ? ` ${t("energy.yoyMore")}`
+                  : activeChartYoY.isLess
+                    ? ` ${t("energy.yoyLess")}`
+                    : ""}
+                )
+              </span>
             )}
           </div>
 
@@ -623,6 +652,7 @@ export function TauronEnergyCard({ lat, lon, units = "metric" }: TauronEnergyCar
                 showOverlay={showPrevYear}
                 overlayStyle="grouped"
                 deltaRowLabel={deltaRowLabel}
+                legend={dailyLegend}
               />
               {hasPartialHistoryOverlap && data.firstTs && (
                 <p className="mt-1.5 text-[11px] text-[var(--ink-muted)] opacity-85">
@@ -670,6 +700,7 @@ export function TauronEnergyCard({ lat, lon, units = "metric" }: TauronEnergyCar
                   showOverlay={showPrevYear}
                   overlayStyle="grouped"
                   deltaRowLabel={deltaRowLabel}
+                  legend={monthlyLegend}
                 />
                 {hasPartialHistoryOverlap && data.firstTs && (
                   <p className="mt-1.5 text-[11px] text-[var(--ink-muted)] opacity-85">
@@ -688,17 +719,9 @@ export function TauronEnergyCard({ lat, lon, units = "metric" }: TauronEnergyCar
       {hourlyBars.length > 0 && (
         <div className="mt-4">
           {hourlyYoY && (
-            <div className="mb-1.5 flex flex-wrap items-center justify-end gap-1.5 text-xs">
-              <span className="inline-flex items-center gap-1.5 rounded-lg border border-[var(--border)] bg-[var(--surface-muted)] px-2 py-0.5 text-[var(--ink)]">
-                <span className="h-2.5 w-2.5 rounded-xs bg-amber-500/85" />
-                {formatShortDate(data.latestDate)}
-              </span>
-              <span className="inline-flex items-center gap-1.5 rounded-lg border border-sky-500/40 bg-sky-500/12 px-2 py-0.5 text-sky-600 dark:text-sky-300">
-                <span className="h-2.5 w-2.5 rounded-xs bg-sky-400" />
-                {prevYearLabel}
-              </span>
+            <div className="mb-1.5 flex justify-end">
               <span
-                className={`inline-flex items-center gap-1 rounded-lg px-2 py-0.5 font-medium tabular-nums ${
+                className={`inline-flex items-center gap-1 rounded-lg px-2 py-0.5 text-xs font-medium tabular-nums ${
                   hourlyYoY.isMore
                     ? "bg-amber-500/12 text-amber-600 dark:text-amber-300"
                     : hourlyYoY.isLess
@@ -730,6 +753,7 @@ export function TauronEnergyCard({ lat, lon, units = "metric" }: TauronEnergyCar
             barColorClass="bg-amber-500/80 group-hover:bg-amber-400"
             showOverlay={showPrevYear}
             overlayStyle="grouped"
+            legend={hourlyLegend}
           />
         </div>
       )}

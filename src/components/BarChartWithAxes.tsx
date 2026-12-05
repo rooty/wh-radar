@@ -14,6 +14,14 @@ export interface BarDatum {
   detailText: string;
 }
 
+export interface ChartLegendItem {
+  label: string;
+  swatchClass: string;
+  kind?: "bar" | "line";
+  active?: boolean;
+  onClick?: () => void;
+}
+
 function niceAxisMax(rawMax: number): number {
   if (rawMax <= 0) return 1;
   if (rawMax <= 2) return Math.ceil(rawMax * 2) / 2;
@@ -66,6 +74,7 @@ interface BarChartWithAxesProps {
   overlayStyle?: "line" | "grouped";
   overlayDashed?: boolean;
   deltaRowLabel?: string;
+  legend?: ChartLegendItem[];
 }
 
 export function BarChartWithAxes({
@@ -80,6 +89,7 @@ export function BarChartWithAxes({
   overlayStyle = "line",
   overlayDashed = false,
   deltaRowLabel,
+  legend,
 }: BarChartWithAxesProps) {
   const [activeKey, setActiveKey] = useState<string | null>(null);
   const gradientId = useId();
@@ -96,7 +106,6 @@ export function BarChartWithAxes({
   const spanMax = Math.max(1, rawMax - yMin);
   const yTop = yMin + niceAxisMax(spanMax);
   const yMid = yMin + (yTop - yMin) / 2;
-  const activeBar = bars.find((b) => b.key === activeKey) ?? null;
 
   const ySpan = Math.max(0.1, yTop - yMin);
   const toNorm = (v: number) => Math.max(0, Math.min(1, (v - yMin) / ySpan));
@@ -135,15 +144,58 @@ export function BarChartWithAxes({
   return (
     <div>
       <div className="mb-1.5 flex flex-wrap items-center justify-between gap-2 text-xs text-[var(--ink-muted)]">
-        <span>
-          {title} <span className="opacity-75">({unit})</span>
+        <span className="font-medium text-[var(--ink)]/90">
+          {title} <span className="font-normal opacity-75">({unit})</span>
         </span>
-        <span className="font-medium text-[var(--ink)] tabular-nums">
-          {activeBar ? activeBar.detailText : `max ${Math.max(0.1, ...values).toFixed(1)} ${unit}`}
+        <span className="font-medium text-[var(--ink-muted)] tabular-nums">
+          max {Math.max(0.1, ...values).toFixed(1)} {unit}
         </span>
       </div>
 
-      <div className="rounded-2xl bg-[var(--surface-muted)] px-3 pt-7 pb-2.5">
+      <div
+        className={`rounded-2xl bg-[var(--surface-muted)] px-3 pb-2.5 ${
+          legend && legend.length > 0 ? "pt-2.5" : "pt-7"
+        }`}
+      >
+        {legend && legend.length > 0 && (
+          <div className="mb-7 flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] text-[var(--ink-muted)]">
+            {legend.map((item) => {
+              const isInactive = item.active === false;
+              const swatch =
+                item.kind === "line" ? (
+                  <span className={`inline-block h-0.5 w-3.5 rounded-full ${item.swatchClass}`} />
+                ) : (
+                  <span className={`inline-block h-2.5 w-2.5 rounded-xs ${item.swatchClass}`} />
+                );
+              if (item.onClick) {
+                return (
+                  <button
+                    key={item.label}
+                    type="button"
+                    onClick={item.onClick}
+                    className={`inline-flex items-center gap-1.5 rounded-md border px-2 py-0.5 transition-colors ${
+                      isInactive
+                        ? "border-[var(--border)] opacity-55 line-through"
+                        : "border-[var(--border)]/80 bg-[var(--surface)]/60 text-[var(--ink)] hover:bg-[var(--surface)]"
+                    }`}
+                  >
+                    {swatch}
+                    <span>{item.label}</span>
+                  </button>
+                );
+              }
+              return (
+                <span
+                  key={item.label}
+                  className={`inline-flex items-center gap-1.5 ${isInactive ? "opacity-55" : "text-[var(--ink)]/90"}`}
+                >
+                  {swatch}
+                  <span>{item.label}</span>
+                </span>
+              );
+            })}
+          </div>
+        )}
         <div className="flex items-stretch">
           <div
             className={`flex w-10 shrink-0 flex-col justify-between pr-2 text-right text-[10px] leading-none text-[var(--ink-muted)] tabular-nums ${heightClass}`}
@@ -227,7 +279,7 @@ export function BarChartWithAxes({
                   <button
                     key={bar.key}
                     type="button"
-                    title={bar.detailText}
+                    aria-label={bar.detailText}
                     onMouseEnter={() => setActiveKey(bar.key)}
                     onMouseLeave={() => setActiveKey((prev) => (prev === bar.key ? null : prev))}
                     onClick={() => setActiveKey((prev) => (prev === bar.key ? null : bar.key))}

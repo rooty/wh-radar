@@ -46,8 +46,6 @@ export function TauronTariffSection({ analysis }: TauronTariffSectionProps) {
   );
   const yTop = niceAxisMaxPln(maxCost);
   const yMid = Math.round(yTop / 2);
-
-  const activeMonth = monthly.find((m) => m.ym === activeYm) ?? null;
   const toHeightPct = (pln: number) => Math.max(3, Math.min(100, Math.round((pln / yTop) * 100)));
 
   const g12Above = recentSummary.g12OffPeakPct >= thresholds.g12BreakevenPct;
@@ -180,37 +178,25 @@ export function TauronTariffSection({ analysis }: TauronTariffSectionProps) {
       {/* Отдельный график по месяцам: какой тариф был бы лучше */}
       <div className="mt-3">
         <div className="mb-1.5 flex flex-wrap items-center justify-between gap-2 text-xs">
-          <div className="flex flex-wrap items-center gap-1.5">
-            <span className="text-[var(--ink-muted)]">{t("energy.tariffMonthlyChart")}</span>
-            <span className="inline-flex items-center gap-1 rounded-md bg-[var(--surface-muted)] px-1.5 py-0.5 text-[11px] text-[var(--ink)]">
-              <span className="h-2 w-2 rounded-xs bg-amber-500" />
-              G11
-            </span>
-            <span className="inline-flex items-center gap-1 rounded-md bg-[var(--surface-muted)] px-1.5 py-0.5 text-[11px] text-sky-600 dark:text-sky-300">
-              <span className="h-2 w-2 rounded-xs bg-sky-400" />
-              G12
-            </span>
-            <span className="inline-flex items-center gap-1 rounded-md bg-[var(--surface-muted)] px-1.5 py-0.5 text-[11px] text-emerald-600 dark:text-emerald-300">
-              <span className="h-2 w-2 rounded-xs bg-emerald-400" />
-              G12w
-            </span>
-          </div>
-          <span className="font-medium text-[var(--ink)] tabular-nums">
-            {activeMonth
-              ? `${formatFullYm(activeMonth.ym)}: ${t("energy.tariffBest")} ${activeMonth.bestTariff} (${Math.round(
-                  activeMonth.bestTariff === "G12w"
-                    ? activeMonth.g12wPln
-                    : activeMonth.bestTariff === "G12"
-                      ? activeMonth.g12Pln
-                      : activeMonth.g11Pln,
-                )} zł · G11 ${Math.round(activeMonth.g11Pln)}, G12 ${Math.round(activeMonth.g12Pln)}, G12w ${Math.round(
-                  activeMonth.g12wPln,
-                )} zł · −${Math.round(activeMonth.bestSavingsVsG11Pln)} zł)`
-              : `max ${yTop} zł`}
-          </span>
+          <span className="font-medium text-[var(--ink)]/90">{t("energy.tariffMonthlyChart")}</span>
+          <span className="font-medium text-[var(--ink-muted)] tabular-nums">max {yTop} zł</span>
         </div>
 
-        <div className="overflow-x-auto rounded-2xl bg-[var(--surface-muted)] px-3 pt-7 pb-2.5">
+        <div className="overflow-x-auto rounded-2xl bg-[var(--surface-muted)] px-3 pt-2.5 pb-2.5">
+          <div className="mb-7 flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] text-[var(--ink)]/90">
+            <span className="inline-flex items-center gap-1.5">
+              <span className="h-2.5 w-2.5 rounded-xs bg-amber-500" />
+              G11 ({ratesUsed.g11VarPln.toFixed(2)} zł)
+            </span>
+            <span className="inline-flex items-center gap-1.5">
+              <span className="h-2.5 w-2.5 rounded-xs bg-sky-400" />
+              G12 ({ratesUsed.g12PeakPln.toFixed(2)} / {ratesUsed.g12OffPeakPln.toFixed(2)} zł)
+            </span>
+            <span className="inline-flex items-center gap-1.5">
+              <span className="h-2.5 w-2.5 rounded-xs bg-emerald-400" />
+              G12w ({ratesUsed.g12wPeakPln.toFixed(2)} / {ratesUsed.g12wOffPeakPln.toFixed(2)} zł)
+            </span>
+          </div>
           <div className="min-w-[540px]">
             <div className="flex items-stretch">
               <div className="flex h-36 w-10 shrink-0 flex-col justify-between pr-2 text-right text-[10px] leading-none text-[var(--ink-muted)] tabular-nums">
@@ -244,7 +230,7 @@ export function TauronTariffSection({ analysis }: TauronTariffSectionProps) {
                       <button
                         key={m.ym}
                         type="button"
-                        title={detail}
+                        aria-label={detail}
                         onMouseEnter={() => setActiveYm(m.ym)}
                         onMouseLeave={() => setActiveYm((prev) => (prev === m.ym ? null : prev))}
                         onClick={() => setActiveYm((prev) => (prev === m.ym ? null : m.ym))}
