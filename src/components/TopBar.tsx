@@ -1,5 +1,5 @@
 import { useQueries } from "@tanstack/react-query";
-import { Columns2, Flame, Monitor, Moon, Radio, Sun, X } from "lucide-react";
+import { Columns2, Download, Flame, Monitor, Moon, Radio, Sun, WifiOff, X } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { SUPPORTED_LANGS, normalizeLang } from "../../shared/i18n";
 import { formatTemp } from "../../shared/units";
@@ -26,6 +26,9 @@ interface TopBarProps {
   onChangeTheme: (theme: ThemeMode) => void;
   onChangeTimeFormat: (fmt: TimeFormat) => void;
   onOpenCompare: () => void;
+  canInstallPwa?: boolean;
+  onInstallPwa?: () => void;
+  isOnline?: boolean;
 }
 
 export function TopBar({
@@ -40,6 +43,9 @@ export function TopBar({
   onChangeTheme,
   onChangeTimeFormat,
   onOpenCompare,
+  canInstallPwa = false,
+  onInstallPwa,
+  isOnline = true,
 }: TopBarProps) {
   const { t, i18n } = useTranslation();
 
@@ -81,7 +87,15 @@ export function TopBar({
               <Radio className="h-5 w-5" aria-hidden="true" />
             </span>
             <div>
-              <span className="text-base font-bold tracking-tight">{t("app.title")}</span>
+              <div className="flex items-center gap-2">
+                <span className="text-base font-bold tracking-tight">{t("app.title")}</span>
+                {!isOnline && (
+                  <span className="inline-flex items-center gap-1 rounded-md bg-amber-500/15 px-1.5 py-0.5 text-[10px] font-semibold text-amber-500">
+                    <WifiOff className="h-3 w-3" aria-hidden="true" />
+                    {t("pwa.offline")}
+                  </span>
+                )}
+              </div>
               <p className="hidden text-xs text-[var(--ink-muted)] sm:block">{t("app.tagline")}</p>
             </div>
           </div>
@@ -89,6 +103,18 @@ export function TopBar({
           <SearchBar onSelect={onSelectLocation} />
 
           <div className="flex items-center gap-1.5">
+            {canInstallPwa && onInstallPwa && (
+              <button
+                type="button"
+                onClick={onInstallPwa}
+                title={t("pwa.installTitle")}
+                className="inline-flex items-center gap-1 rounded-xl border border-[var(--accent)]/50 bg-[var(--accent)]/12 px-2.5 py-1.5 text-xs font-semibold text-[var(--accent)] transition-colors hover:bg-[var(--accent)]/20"
+              >
+                <Download className="h-3.5 w-3.5" aria-hidden="true" />
+                <span className="hidden sm:inline">{t("pwa.install")}</span>
+              </button>
+            )}
+
             <button
               type="button"
               onClick={() => onChangeUnits(units === "metric" ? "imperial" : "metric")}

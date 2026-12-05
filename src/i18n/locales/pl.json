@@ -4,6 +4,14 @@
     "tagline": "Pogoda i alerty w Telegramie"
   },
   "lang": { "label": "Język" },
+  "pwa": {
+    "install": "Zainstaluj",
+    "installTitle": "Zainstaluj wh-radar jako aplikację",
+    "offline": "Offline",
+    "offlineBanner": "Brak połączenia z siecią — wyświetlane są ostatnie zapisane dane.",
+    "updateBanner": "Dostępna nowa wersja wh-radar",
+    "updateBtn": "Odśwież"
+  },
   "search": {
     "placeholder": "Szukaj miasta…",
     "useLocation": "Moja lokalizacja",

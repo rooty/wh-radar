@@ -4,6 +4,14 @@
     "tagline": "Погода и уведомления в Telegram"
   },
   "lang": { "label": "Язык" },
+  "pwa": {
+    "install": "Установить",
+    "installTitle": "Установить wh-radar как приложение",
+    "offline": "Оффлайн",
+    "offlineBanner": "Нет подключения к сети — показаны последние сохранённые данные.",
+    "updateBanner": "Доступна новая версия wh-radar",
+    "updateBtn": "Обновить"
+  },
   "search": {
     "placeholder": "Поиск города…",
     "useLocation": "Моё местоположение",

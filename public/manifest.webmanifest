@@ -1,17 +1,62 @@
 {
-  "name": "wh-radar",
+  "id": "/",
+  "name": "wh-radar — Погода, дом и энергия",
   "short_name": "wh-radar",
-  "description": "Weather forecast, precipitation radar, and Telegram alerts",
-  "start_url": "/",
+  "description": "Погода, радар осадков, умный дом Philips AMF870/15, тарифы и расход Tauron G11 и Telegram-оповещения",
+  "start_url": "/?source=pwa",
+  "scope": "/",
   "display": "standalone",
-  "background_color": "#08101c",
-  "theme_color": "#0f172a",
+  "orientation": "any",
+  "background_color": "#090d16",
+  "theme_color": "#0d1322",
+  "categories": ["weather", "utilities"],
   "icons": [
+    {
+      "src": "/icons/icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/icons/icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/icons/icon-maskable-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "maskable"
+    },
     {
       "src": "/favicon.svg",
       "sizes": "any",
       "type": "image/svg+xml",
       "purpose": "any"
+    }
+  ],
+  "shortcuts": [
+    {
+      "name": "Дом и энергия",
+      "short_name": "Дом",
+      "description": "Датчики спальни Philips, управление и счётчики Tauron",
+      "url": "/?tab=home&source=pwa-shortcut",
+      "icons": [{ "src": "/icons/icon-192.png", "sizes": "192x192", "type": "image/png" }]
+    },
+    {
+      "name": "Радар осадков",
+      "short_name": "Радар",
+      "description": "Живая карта осадков",
+      "url": "/?tab=radar&source=pwa-shortcut",
+      "icons": [{ "src": "/icons/icon-192.png", "sizes": "192x192", "type": "image/png" }]
+    },
+    {
+      "name": "Оповещения",
+      "short_name": "Telegram",
+      "description": "Настройки уведомлений в Telegram",
+      "url": "/?tab=alerts&source=pwa-shortcut",
+      "icons": [{ "src": "/icons/icon-192.png", "sizes": "192x192", "type": "image/png" }]
     }
   ]
 }

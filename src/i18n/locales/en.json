@@ -4,6 +4,14 @@
     "tagline": "Weather forecast & Telegram alerts"
   },
   "lang": { "label": "Language" },
+  "pwa": {
+    "install": "Install",
+    "installTitle": "Install wh-radar app",
+    "offline": "Offline",
+    "offlineBanner": "You are offline — showing last cached data.",
+    "updateBanner": "A new version of wh-radar is available",
+    "updateBtn": "Update"
+  },
   "search": {
     "placeholder": "Search city…",
     "useLocation": "My location",

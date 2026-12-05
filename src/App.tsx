@@ -1,5 +1,5 @@
 import { useQueryClient } from "@tanstack/react-query";
-import { AlertTriangle, Bell, CloudRain, Home, Loader2, RefreshCw } from "lucide-react";
+import { AlertTriangle, Bell, CloudRain, Home, Loader2, RefreshCw, WifiOff } from "lucide-react";
 import { lazy, Suspense, useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { normalizeLang } from "../shared/i18n";
@@ -15,6 +15,7 @@ import { NowcastStrip } from "./components/NowcastStrip";
 import { TauronEnergyCard } from "./components/TauronEnergyCard";
 import { TopBar } from "./components/TopBar";
 import { usePreferences } from "./hooks/usePreferences";
+import { usePwa } from "./hooks/usePwa";
 import { useForecastQuery } from "./hooks/useWeatherQueries";
 
 const RadarMap = lazy(() => import("./components/RadarMap").then((m) => ({ default: m.RadarMap })));
@@ -37,11 +38,21 @@ declare global {
 
 type ActiveTab = "forecast" | "home" | "radar" | "alerts";
 
+function resolveInitialTab(): ActiveTab {
+  if (typeof window === "undefined") return "forecast";
+  const raw = new URLSearchParams(window.location.search).get("tab");
+  if (raw === "home" || raw === "radar" || raw === "alerts" || raw === "forecast") {
+    return raw;
+  }
+  return "forecast";
+}
+
 export default function App() {
   const { t, i18n } = useTranslation();
   const queryClient = useQueryClient();
-  const [tab, setTab] = useState<ActiveTab>("forecast");
+  const [tab, setTab] = useState<ActiveTab>(resolveInitialTab);
   const [compareOpen, setCompareOpen] = useState(false);
+  const pwa = usePwa();
 
   const {
     prefs,
@@ -152,10 +163,34 @@ export default function App() {
         onChangeTheme={setTheme}
         onChangeTimeFormat={setTimeFormat}
         onOpenCompare={() => setCompareOpen(true)}
+        canInstallPwa={pwa.canInstall}
+        onInstallPwa={() => void pwa.promptInstall()}
+        isOnline={pwa.isOnline}
       />
 
       <main className="mx-auto max-w-6xl px-4 py-6 sm:px-6">
-        <div className="mb-5 flex items-center gap-2">
+        {!pwa.isOnline && (
+          <div className="mb-4 flex items-center gap-2 rounded-2xl border border-amber-500/30 bg-amber-500/10 px-3.5 py-2 text-xs text-amber-600 dark:text-amber-300">
+            <WifiOff className="h-4 w-4 shrink-0" aria-hidden="true" />
+            <span>{t("pwa.offlineBanner")}</span>
+          </div>
+        )}
+
+        {pwa.hasUpdate && (
+          <div className="mb-4 flex items-center justify-between gap-2 rounded-2xl border border-[var(--accent)]/35 bg-[var(--accent)]/10 px-3.5 py-2 text-xs">
+            <span className="font-medium text-[var(--ink)]">{t("pwa.updateBanner")}</span>
+            <button
+              type="button"
+              onClick={pwa.applyUpdate}
+              className="inline-flex items-center gap-1 rounded-lg bg-[var(--accent)] px-2.5 py-1 font-semibold text-white transition-opacity hover:opacity-90"
+            >
+              <RefreshCw className="h-3 w-3" aria-hidden="true" />
+              {t("pwa.updateBtn")}
+            </button>
+          </div>
+        )}
+
+        <div className="mb-5 flex items-center gap-2 overflow-x-auto no-scrollbar">
           <TabButton
             active={tab === "forecast"}
             onClick={() => setTab("forecast")}
