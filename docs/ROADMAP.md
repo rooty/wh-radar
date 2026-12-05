@@ -7,8 +7,6 @@
   - Anti-frost heating trigger (`< 19°C` → heat to `21–22°C`), toggles in `IndoorAirCard`
 - [ ] **4. PWA Support**
   - Add `manifest.webmanifest`, app icons, offline shell & quick launch into `Home & Energy`
-- [ ] **6. Tauron Tariff Simulator (`G11` vs `G12` / `G12w`)**
-  - Replay real hourly D1 consumption under off-peak / weekend tariff windows to show potential PLN savings over the last 30 days & 12 months
 - [ ] **7. Hour × Weekday Heatmap & Always-On Standby Load**
   - Visual weekly consumption matrix (`Hour × Day of week`) plus overnight baseline (`02:00–05:00`) kWh and estimated monthly PLN cost
 - [ ] **8. Philips Heating vs Tauron Peak Correlation**
@@ -36,3 +34,5 @@
   - Report RPi CPU temperature, uptime, load & free disk via `/api/indoor` from `scripts/philips-collector.py`
 - [x] **5. Dual-line Temperature Overlay ("Дом °C" & "Улица °C")**
   - Simultaneous 24h indoor & outdoor curves in `IndoorAirCard` / `BarChartWithAxes` with unified scale, `0°C` reference line, synchronized hover dots, and `2 линии / Столбцы` toggle
+- [x] **6. Tauron Tariff Advisor (`G11` vs `G12` / `G12w`) & Monthly Best-Tariff Chart**
+  - Replay real hourly D1 consumption across all months, detect boundary-condition crossings for tariff switching (UI + `/energy` + Telegram alert), and render a dedicated monthly PLN comparison chart with per-month winner badges

@@ -138,6 +138,11 @@ describe("energy routes (Tauron)", () => {
       dailySeries: Array<{ date: string; avgTempC?: number | null; prevYearConsumed?: number | null }>;
       latestDayHours: Array<{ hour: string; consumed: number; prevYearConsumed?: number | null }>;
       monthlySeries: Array<{ ym: string; consumed: number; prevYearConsumed?: number | null }>;
+      tariffAnalysis?: {
+        currentTariff: string;
+        thresholds: { g12BreakevenPct: number; g12wBreakevenPct: number };
+        monthly: Array<{ ym: string; bestTariff: string; g11Pln: number; g12Pln: number; g12wPln: number }>;
+      } | null;
     };
 
     expect(data.monthForecastKwh).toBeGreaterThan(0);
@@ -156,6 +161,9 @@ describe("energy routes (Tauron)", () => {
     expect(data.dailySeries.find((d) => d.date === "2026-12-01")?.prevYearConsumed).toBe(20);
     expect(data.latestDayHours.find((h) => h.hour === "10:00")?.prevYearConsumed).toBe(20);
     expect(data.monthlySeries.find((m) => m.ym === "2026-12")?.prevYearConsumed).toBe(20);
+    expect(data.tariffAnalysis?.currentTariff).toBe("G11");
+    expect(data.tariffAnalysis?.thresholds.g12BreakevenPct).toBeCloseTo(23.0, 0.5);
+    expect(data.tariffAnalysis?.monthly.length).toBeGreaterThanOrEqual(2);
 
     const csvRes = await app.request("/api/energy/export", undefined, env);
     expect(csvRes.status).toBe(200);

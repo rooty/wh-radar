@@ -1,8 +1,11 @@
 import { describe, expect, it } from "vitest";
 import {
   computeBillingCycleDates,
+  computeBreakevenSharePct,
   computeTempCorrelation,
+  deriveTauronTariffRates,
   estimateTauronCostPln,
+  evaluateTauronTariffAnalysis,
   normalizeTauronIngest,
 } from "./tauron";
 
@@ -87,5 +90,63 @@ describe("normalizeTauronIngest", () => {
     expect(normalizeTauronIngest(null)).toBeNull();
     expect(normalizeTauronIngest({ rows: [] })).toBeNull();
     expect(normalizeTauronIngest({ rows: [{ ts: "bad-ts", consumed: 1 }] })).toBeNull();
+  });
+});
+
+describe("Tauron tariff evaluation (G11 / G12 / G12w)", () => {
+  it("computes analytic breakeven off-peak percentages and suggests G12w switch when crossed", () => {
+    const rates = deriveTauronTariffRates();
+    expect(computeBreakevenSharePct(rates.g11VarPln, rates.g12PeakPln, rates.g12OffPeakPln)).toBeCloseTo(
+      23.0,
+      0.5,
+    );
+    expect(computeBreakevenSharePct(rates.g11VarPln, rates.g12wPeakPln, rates.g12wOffPeakPln)).toBeCloseTo(
+      42.0,
+      0.5,
+    );
+
+    const analysis = evaluateTauronTariffAnalysis([
+      {
+        ym: "2026-10",
+        dayCnt: 31,
+        totalKwh: 500,
+        g12OffPeakKwh: 180,
+        g12wOffPeakKwh: 290, // 58% -> clearly > 42%
+        isPartialMonth: false,
+      },
+      {
+        ym: "2026-11",
+        dayCnt: 30,
+        totalKwh: 550,
+        g12OffPeakKwh: 190,
+        g12wOffPeakKwh: 300, // 54.5% -> clearly > 42%
+        isPartialMonth: false,
+      },
+    ]);
+
+    expect(analysis).not.toBeNull();
+    expect(analysis?.switchSuggested).toBe(true);
+    expect(analysis?.recommendedTariff).toBe("G12w");
+    expect(analysis?.boundaryState).toBe("switch_ready");
+    expect(analysis?.recentSummary.bestMonthWins.G12w).toBe(2);
+    expect(analysis?.recentSummary.monthlyAvgSavingsPln).toBeGreaterThan(20);
+  });
+
+  it("keeps G11 when consumption is mostly peak daytime", () => {
+    const analysis = evaluateTauronTariffAnalysis([
+      {
+        ym: "2026-11",
+        dayCnt: 30,
+        totalKwh: 400,
+        g12OffPeakKwh: 60, // 15% < 23%
+        g12wOffPeakKwh: 110, // 27.5% < 42%
+        isPartialMonth: false,
+      },
+    ]);
+
+    expect(analysis?.switchSuggested).toBe(false);
+    expect(analysis?.recommendedTariff).toBe("G11");
+    expect(analysis?.boundaryState).toBe("stay_g11");
+    expect(analysis?.monthly[0]?.bestTariff).toBe("G11");
   });
 });

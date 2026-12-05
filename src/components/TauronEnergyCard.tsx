@@ -3,7 +3,9 @@ import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import {
   daysInYearMonth,
+  deriveTauronTariffRates,
   estimateTauronCostPln,
+  evaluateTauronTariffAnalysis,
   TAURON_G11_FIXED_MONTHLY_PLN,
   TAURON_G11_VAR_PLN,
 } from "../../shared/tauron";
@@ -11,6 +13,7 @@ import { convertTemp } from "../../shared/units";
 import type { Units } from "../../shared/weather";
 import { useEnergyQuery } from "../hooks/useWeatherQueries";
 import { BarChartWithAxes, type BarDatum } from "./BarChartWithAxes";
+import { TauronTariffSection } from "./TauronTariffSection";
 
 interface TauronEnergyCardProps {
   lat?: number;
@@ -730,6 +733,26 @@ export function TauronEnergyCard({ lat, lon, units = "metric" }: TauronEnergyCar
           />
         </div>
       )}
+
+      {data.tariffAnalysis && (() => {
+        const liveTariffAnalysis =
+          canPrice &&
+          (varRate !== data.tariffAnalysis.ratesUsed.g11VarPln ||
+            fixedMonthly !== data.tariffAnalysis.ratesUsed.fixedMonthlyPln)
+            ? evaluateTauronTariffAnalysis(
+                data.tariffAnalysis.monthly.map((m) => ({
+                  ym: m.ym,
+                  dayCnt: m.dayCnt,
+                  totalKwh: m.totalKwh,
+                  g12OffPeakKwh: m.g12OffPeakKwh,
+                  g12wOffPeakKwh: m.g12wOffPeakKwh,
+                  isPartialMonth: m.isPartialMonth,
+                })),
+                deriveTauronTariffRates(varRate, fixedMonthly),
+              ) ?? data.tariffAnalysis
+            : data.tariffAnalysis;
+        return <TauronTariffSection analysis={liveTariffAnalysis} />;
+      })()}
     </section>
   );
 }

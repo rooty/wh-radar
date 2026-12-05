@@ -1,12 +1,15 @@
 import {
   computeBillingCycleDates,
   computeTempCorrelation,
+  daysInYearMonth,
   estimateTauronCostPln,
+  evaluateTauronTariffAnalysis,
   TAURON_G11_FIXED_MONTHLY_PLN,
   TAURON_G11_VAR_PLN,
   type TauronIngestPayload,
   type TauronMorningReport,
   type TauronSummaryDTO,
+  type TauronTariffAnalysis,
 } from "../../shared/tauron";
 
 interface TotalRow {
@@ -32,6 +35,53 @@ interface MonthRow {
   consumed: number | null;
   produced: number | null;
   day_cnt?: number;
+}
+
+interface TariffMonthRow {
+  ym: string;
+  day_cnt: number;
+  total_kwh: number | null;
+  g12_off_kwh: number | null;
+  g12w_off_kwh: number | null;
+}
+
+export async function getTauronTariffAnalysis(
+  db: D1Database,
+  site = "default",
+): Promise<TauronTariffAnalysis | null> {
+  const res = await db
+    .prepare(
+      `SELECT substr(ts, 1, 7) AS ym,
+              COUNT(DISTINCT substr(ts, 1, 10)) AS day_cnt,
+              SUM(COALESCE(consumed, 0)) AS total_kwh,
+              SUM(CASE
+                WHEN CAST(substr(ts, 12, 2) AS INTEGER) IN (22, 23, 0, 1, 2, 3, 4, 5, 13, 14)
+                THEN COALESCE(consumed, 0) ELSE 0
+              END) AS g12_off_kwh,
+              SUM(CASE
+                WHEN CAST(strftime('%w', substr(ts, 1, 10)) AS INTEGER) IN (0, 6)
+                  OR substr(ts, 6, 5) IN ('01-01','01-06','05-01','05-03','08-15','11-01','11-11','12-25','12-26')
+                  OR CAST(substr(ts, 12, 2) AS INTEGER) IN (22, 23, 0, 1, 2, 3, 4, 5, 13, 14)
+                THEN COALESCE(consumed, 0) ELSE 0
+              END) AS g12w_off_kwh
+       FROM tauron_readings
+       WHERE site = ?
+       GROUP BY ym
+       ORDER BY ym ASC`,
+    )
+    .bind(site)
+    .all<TariffMonthRow>();
+
+  const rows = (res.results ?? []).map((r) => ({
+    ym: r.ym,
+    dayCnt: r.day_cnt ?? 0,
+    totalKwh: r.total_kwh ?? 0,
+    g12OffPeakKwh: r.g12_off_kwh ?? 0,
+    g12wOffPeakKwh: r.g12w_off_kwh ?? 0,
+    isPartialMonth: (r.day_cnt ?? 0) < Math.max(1, daysInYearMonth(r.ym) - 2),
+  }));
+
+  return evaluateTauronTariffAnalysis(rows);
 }
 
 function roundKwh(val: number | null | undefined): number {
@@ -190,6 +240,7 @@ export async function getTauronSummary(
       yoy: null,
       billingCycle: null,
       tempCorrelation: null,
+      tariffAnalysis: null,
       dailySeries: [],
       monthlySeries: [],
       currentMonthConsumed: 0,
@@ -212,72 +263,74 @@ export async function getTauronSummary(
   const dailyPlaceholders = prevDailyDates.map(() => "?").join(", ");
   const cycle = computeBillingCycleDates(latestDate);
 
-  const [hoursRes, prevHoursRes, prevDailyRes, monthsRes, yoyRow, cycleRow] = await Promise.all([
-    db
-      .prepare(
-        `SELECT substr(ts, 12, 5) as hh,
-                COALESCE(consumed, 0) as consumed,
-                COALESCE(produced, 0) as produced
-         FROM tauron_readings
-         WHERE site = ? AND substr(ts, 1, 10) = ?
-         ORDER BY ts ASC`,
-      )
-      .bind(site, latestDate)
-      .all<HourRow>(),
-    db
-      .prepare(
-        `SELECT substr(ts, 12, 5) as hh,
-                COALESCE(consumed, 0) as consumed,
-                COALESCE(produced, 0) as produced
-         FROM tauron_readings
-         WHERE site = ? AND substr(ts, 1, 10) = ?`,
-      )
-      .bind(site, prevYearLatestDate)
-      .all<HourRow>(),
-    prevDailyDates.length > 0
-      ? db
-          .prepare(
-            `SELECT substr(ts, 1, 10) as day,
-                    SUM(COALESCE(consumed, 0)) as consumed,
-                    SUM(COALESCE(produced, 0)) as produced
-             FROM tauron_readings
-             WHERE site = ? AND substr(ts, 1, 10) IN (${dailyPlaceholders})
-             GROUP BY day`,
-          )
-          .bind(site, ...prevDailyDates)
-          .all<DailyRow>()
-      : Promise.resolve({ results: [] as DailyRow[] }),
-    db
-      .prepare(
-        `SELECT substr(ts, 1, 7) as ym,
-                SUM(COALESCE(consumed, 0)) as consumed,
-                SUM(COALESCE(produced, 0)) as produced,
-                COUNT(DISTINCT substr(ts, 1, 10)) as day_cnt
-         FROM tauron_readings
-         WHERE site = ?
-         GROUP BY ym
-         ORDER BY ym DESC
-         LIMIT 26`,
-      )
-      .bind(site)
-      .all<MonthRow>(),
-    db
-      .prepare(
-        `SELECT SUM(COALESCE(consumed, 0)) as consumed, COUNT(*) as cnt
-         FROM tauron_readings
-         WHERE site = ? AND substr(ts, 1, 10) BETWEEN ? AND ?`,
-      )
-      .bind(site, prevYearFrom, prevYearTo)
-      .first<{ consumed: number | null; cnt: number }>(),
-    db
-      .prepare(
-        `SELECT SUM(COALESCE(consumed, 0)) as consumed
-         FROM tauron_readings
-         WHERE site = ? AND substr(ts, 1, 10) BETWEEN ? AND ?`,
-      )
-      .bind(site, cycle.from, cycle.to)
-      .first<{ consumed: number | null }>(),
-  ]);
+  const [hoursRes, prevHoursRes, prevDailyRes, monthsRes, yoyRow, cycleRow, tariffAnalysis] =
+    await Promise.all([
+      db
+        .prepare(
+          `SELECT substr(ts, 12, 5) as hh,
+                  COALESCE(consumed, 0) as consumed,
+                  COALESCE(produced, 0) as produced
+           FROM tauron_readings
+           WHERE site = ? AND substr(ts, 1, 10) = ?
+           ORDER BY ts ASC`,
+        )
+        .bind(site, latestDate)
+        .all<HourRow>(),
+      db
+        .prepare(
+          `SELECT substr(ts, 12, 5) as hh,
+                  COALESCE(consumed, 0) as consumed,
+                  COALESCE(produced, 0) as produced
+           FROM tauron_readings
+           WHERE site = ? AND substr(ts, 1, 10) = ?`,
+        )
+        .bind(site, prevYearLatestDate)
+        .all<HourRow>(),
+      prevDailyDates.length > 0
+        ? db
+            .prepare(
+              `SELECT substr(ts, 1, 10) as day,
+                      SUM(COALESCE(consumed, 0)) as consumed,
+                      SUM(COALESCE(produced, 0)) as produced
+               FROM tauron_readings
+               WHERE site = ? AND substr(ts, 1, 10) IN (${dailyPlaceholders})
+               GROUP BY day`,
+            )
+            .bind(site, ...prevDailyDates)
+            .all<DailyRow>()
+        : Promise.resolve({ results: [] as DailyRow[] }),
+      db
+        .prepare(
+          `SELECT substr(ts, 1, 7) as ym,
+                  SUM(COALESCE(consumed, 0)) as consumed,
+                  SUM(COALESCE(produced, 0)) as produced,
+                  COUNT(DISTINCT substr(ts, 1, 10)) as day_cnt
+           FROM tauron_readings
+           WHERE site = ?
+           GROUP BY ym
+           ORDER BY ym DESC
+           LIMIT 26`,
+        )
+        .bind(site)
+        .all<MonthRow>(),
+      db
+        .prepare(
+          `SELECT SUM(COALESCE(consumed, 0)) as consumed, COUNT(*) as cnt
+           FROM tauron_readings
+           WHERE site = ? AND substr(ts, 1, 10) BETWEEN ? AND ?`,
+        )
+        .bind(site, prevYearFrom, prevYearTo)
+        .first<{ consumed: number | null; cnt: number }>(),
+      db
+        .prepare(
+          `SELECT SUM(COALESCE(consumed, 0)) as consumed
+           FROM tauron_readings
+           WHERE site = ? AND substr(ts, 1, 10) BETWEEN ? AND ?`,
+        )
+        .bind(site, cycle.from, cycle.to)
+        .first<{ consumed: number | null }>(),
+      getTauronTariffAnalysis(db, site),
+    ]);
 
   const last7 = dailyDesc.slice(0, 7);
   const last7DaysConsumed = roundKwh(last7.reduce((acc, d) => acc + (d.consumed ?? 0), 0));
@@ -380,6 +433,7 @@ export async function getTauronSummary(
     yoy,
     billingCycle,
     tempCorrelation: computeTempCorrelation(dailySeries),
+    tariffAnalysis,
     dailySeries,
     monthlySeries: monthsDesc
       .slice(0, 13)

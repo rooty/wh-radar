@@ -8,7 +8,7 @@ import type { Env } from "../env";
 import { generateDailySummary } from "./aiSummary";
 import { markTelegramBlocked } from "./db";
 import { getFreshIndoorForBot } from "./indoor";
-import { getTauronMorningReportForBot } from "./tauron";
+import { getTauronMorningReportForBot, getTauronTariffAnalysis } from "./tauron";
 import { sendTelegramMessage } from "./telegram";
 import { fetchForecast, roundCoord } from "./weather";
 
@@ -493,6 +493,37 @@ async function runHomeAndSyncAlerts(
                 en: `⚡ <b>Tauron (peak load):</b> ${dayShort} at <b>${hh}</b> reached <b>${peakVal} kWh/h</b>.`,
                 uk: `⚡ <b>Tauron (навантаження):</b> пік ${dayShort} о <b>${hh}</b> — <b>${peakVal} кВт·год/год</b>.`,
                 pl: `⚡ <b>Tauron (obciążenie):</b> szczyt ${dayShort} o <b>${hh}</b> — <b>${peakVal} kWh/h</b>.`,
+              })[lang],
+          });
+        }
+      }
+      // Проверка пересечения граничных условий смены тарифа (G11 -> G12 / G12w) раз в закрытый месяц
+      const tariff = await getTauronTariffAnalysis(env.DB, "default");
+      const fullMonths = tariff?.monthly.filter((m) => !m.isPartialMonth) ?? [];
+      const latestClosed = fullMonths[fullMonths.length - 1];
+      if (tariff && tariff.switchSuggested && fullMonths.length >= 2 && latestClosed) {
+        const closedEndMs = Date.parse(`${latestClosed.ym}-28T12:00:00Z`);
+        const daysSinceClose = !Number.isNaN(closedEndMs)
+          ? (nowMs - closedEndMs) / 86_400_000
+          : 999;
+        if (daysSinceClose >= 0 && daysSinceClose <= 12) {
+          const rec = tariff.recommendedTariff;
+          const share =
+            rec === "G12" ? tariff.recentSummary.g12OffPeakPct : tariff.recentSummary.g12wOffPeakPct;
+          const thr =
+            rec === "G12"
+              ? tariff.thresholds.g12BreakevenPct
+              : tariff.thresholds.g12wBreakevenPct;
+          const saveMo = Math.round(tariff.recentSummary.monthlyAvgSavingsPln);
+          const saveYr = Math.round(tariff.recentSummary.annualizedSavingsPln);
+          candidates.push({
+            key: `tauron:tariff:${latestClosed.ym}:${rec}`,
+            format: (lang) =>
+              ({
+                ru: `💡 <b>Tauron (смена тарифа):</b> пересечён порог для <b>${rec}</b> — льготная доля <b>${share}%</b> (порог ${thr}%). Экономия ~<b>${saveMo} zł/мес</b> (~${saveYr} zł/год).`,
+                en: `💡 <b>Tauron (tariff boundary):</b> <b>${rec}</b> threshold crossed — off-peak share <b>${share}%</b> (breakeven ${thr}%). Est. savings ~<b>${saveMo} zł/mo</b> (~${saveYr} zł/yr).`,
+                uk: `💡 <b>Tauron (зміна тарифу):</b> перетнуто поріг для <b>${rec}</b> — пільгова частка <b>${share}%</b> (поріг ${thr}%). Економія ~<b>${saveMo} zł/міс</b> (~${saveYr} zł/рік).`,
+                pl: `💡 <b>Tauron (zmiana taryfy):</b> przekroczono próg dla <b>${rec}</b> — poza szczytem <b>${share}%</b> (próg ${thr}%). Oszczędność ~<b>${saveMo} zł/mies.</b> (~${saveYr} zł/rok).`,
               })[lang],
           });
         }

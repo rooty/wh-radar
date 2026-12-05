@@ -385,6 +385,8 @@ const ENERGY_REPORT_LABELS: Record<
     week: string;
     month: (ym: string) => string;
     prev: string;
+    tariffSwitch: (rec: string, saveMo: number, pct: number, thr: number) => string;
+    tariffStay: (pct: number, thr: number) => string;
   }
 > = {
   ru: {
@@ -395,6 +397,9 @@ const ENERGY_REPORT_LABELS: Record<
     week: "За 7 дней",
     month: (ym) => `Месяц (${ym})`,
     prev: "прошлый",
+    tariffSwitch: (rec, saveMo, pct, thr) =>
+      `Тариф: возможна смена на <b>${rec}</b> (−~${saveMo} zł/мес, вне пика ${pct}% при пороге ${thr}%)`,
+    tariffStay: (pct, thr) => `Тариф: G11 оптимален (вне пика ${pct}% < порога ${thr}%)`,
   },
   en: {
     empty: "⚡ No Tauron eLicznik data yet.",
@@ -404,6 +409,9 @@ const ENERGY_REPORT_LABELS: Record<
     week: "Last 7 days",
     month: (ym) => `Month (${ym})`,
     prev: "prev",
+    tariffSwitch: (rec, saveMo, pct, thr) =>
+      `Tariff: switching to <b>${rec}</b> viable (−~${saveMo} zł/mo, off-peak ${pct}% > ${thr}%)`,
+    tariffStay: (pct, thr) => `Tariff: G11 remains optimal (off-peak ${pct}% < ${thr}%)`,
   },
   uk: {
     empty: "⚡ Даних Tauron eLicznik поки немає.",
@@ -413,6 +421,9 @@ const ENERGY_REPORT_LABELS: Record<
     week: "За 7 днів",
     month: (ym) => `Місяць (${ym})`,
     prev: "минулий",
+    tariffSwitch: (rec, saveMo, pct, thr) =>
+      `Тариф: можлива зміна на <b>${rec}</b> (−~${saveMo} zł/міс, поза піком ${pct}% > порогу ${thr}%)`,
+    tariffStay: (pct, thr) => `Тариф: G11 оптимальний (поза піком ${pct}% < ${thr}%)`,
   },
   pl: {
     empty: "⚡ Brak jeszcze danych Tauron eLicznik.",
@@ -422,6 +433,9 @@ const ENERGY_REPORT_LABELS: Record<
     week: "Ostatnie 7 dni",
     month: (ym) => `Miesiąc (${ym})`,
     prev: "poprz.",
+    tariffSwitch: (rec, saveMo, pct, thr) =>
+      `Taryfa: możliwa zmiana na <b>${rec}</b> (−~${saveMo} zł/mies., poza szczytem ${pct}% > ${thr}%)`,
+    tariffStay: (pct, thr) => `Taryfa: G11 optymalna (poza szczytem ${pct}% < ${thr}%)`,
   },
 };
 
@@ -454,6 +468,34 @@ export function formatBotEnergyReport(summary: TauronSummaryDTO, lang: Lang): st
         : ""
     }`,
   ];
+  const ta = summary.tariffAnalysis;
+  if (ta) {
+    if (ta.switchSuggested) {
+      const share =
+        ta.recommendedTariff === "G12"
+          ? ta.recentSummary.g12OffPeakPct
+          : ta.recentSummary.g12wOffPeakPct;
+      const thr =
+        ta.recommendedTariff === "G12"
+          ? ta.thresholds.g12BreakevenPct
+          : ta.thresholds.g12wBreakevenPct;
+      lines.push(
+        `• ${lbl.tariffSwitch(
+          ta.recommendedTariff,
+          Math.round(ta.recentSummary.monthlyAvgSavingsPln),
+          Math.round(share),
+          Math.round(thr),
+        )}`,
+      );
+    } else {
+      lines.push(
+        `• ${lbl.tariffStay(
+          Math.round(ta.recentSummary.g12wOffPeakPct),
+          Math.round(ta.thresholds.g12wBreakevenPct),
+        )}`,
+      );
+    }
+  }
   return lines.join("\n");
 }
 
